@@ -74,6 +74,7 @@ name: 3b-browse
 - extendedWaitUntil:
     visible: "Bold, full-hand bridal designs for the big day"
     timeout: 10000
+- assertVisible: "My henna" # S-02a keeps the tab bar (mockup)
 - takeScreenshot: 3b_s02a_collection
 - tapOn: "Lotus Palm Bloom.*"
 - extendedWaitUntil:
@@ -98,6 +99,10 @@ name: 3b-browse
     timeout: 10000
 - takeScreenshot: 3b_s10_mine_empty
 - openLink: hennatrace://settings/how-to-trace
+# iOS asks "Open in “Henna Trace”?" a moment after openLink: wait for the prompt OR the screen, then tap Open if shown.
+- extendedWaitUntil:
+    visible: "Open|Replay onboarding"
+    timeout: 15000
 - tapOn:
     text: "Open"
     optional: true
@@ -105,3 +110,14 @@ name: 3b-browse
     visible: "Replay onboarding"
     timeout: 15000
 - takeScreenshot: 3b_s15_how
+- openLink: hennatrace://settings/safety
+- extendedWaitUntil:
+    visible: "Open|Use natural henna.*"
+    timeout: 15000
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Use natural henna.*"
+    timeout: 15000
+- takeScreenshot: 3b_s16_safety
