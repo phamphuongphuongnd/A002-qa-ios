@@ -1,0 +1,6 @@
+{
+  "name": "henna-timelapse",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Timelapse: JPEG frames -> silent H.264 MP4 (Android MediaCodec + MediaMuxer, iOS AVAssetWriter). No ffmpeg."
+}

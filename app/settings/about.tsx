@@ -1,6 +1,13 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Stack } from 'expo-router';
 
-/** S-18 Privacy & about (product.md §5). */
-export default function AboutScreen() {
-  return <Placeholder id="S-18" name="Privacy & about" />;
+import { AboutScreen } from '@/features/settings/AboutScreen';
+
+/** S-18 Privacy & about (product.md §5) — mockup app bar, no native header. */
+export default function Route() {
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <AboutScreen />
+    </>
+  );
 }

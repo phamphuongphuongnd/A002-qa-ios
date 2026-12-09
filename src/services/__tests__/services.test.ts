@@ -15,8 +15,8 @@ import { openOverlay, saveOverlay, withDrawingHand } from '../trace';
 
 const view = { width: 360, height: 640 };
 
-function importDesign(deps: ReturnType<typeof makeTestDeps>, name = 'My design 1') {
-  const r = saveImportedDesign(deps, { imageUri: deps.files.temp(`lines-${name}.png`), width: 800, height: 1000, mode: 'lines', detail: 5, inverted: false, name });
+async function importDesign(deps: ReturnType<typeof makeTestDeps>, name = 'My design 1') {
+  const r = await saveImportedDesign(deps, { imageUri: deps.files.temp(`lines-${name}.png`), width: 800, height: 1000, mode: 'lines', detail: 5, inverted: false, name });
   if (!r.ok) throw new Error(r.error);
   return r;
 }
@@ -32,10 +32,10 @@ describe('favorites', () => {
 });
 
 describe('§3.9 imported designs', () => {
-  it('save moves the file into designs/ and names it "My design N"', () => {
+  it('save moves the file into designs/ and names it "My design N"', async () => {
     const deps = makeTestDeps();
     expect(defaultDesignName(deps)).toBe('My design 1');
-    const r = importDesign(deps);
+    const r = await importDesign(deps);
     const row = getUserDesign(deps.db, r.id)!;
     expect(row).toMatchObject({ name: 'My design 1', mode: 'lines', width: 800, height: 1000, detail: 5, inverted: false });
     expect(row.filePath).toMatch(/^designs\/d-20261208-100000-t1\.png$/);
@@ -44,13 +44,13 @@ describe('§3.9 imported designs', () => {
     expect(defaultDesignName(deps)).toBe('My design 2');
   });
 
-  it('same name → " (2)"; empty / 41 chars refused; rename keeps unique', () => {
+  it('same name → " (2)"; empty / 41 chars refused; rename keeps unique', async () => {
     const deps = makeTestDeps();
-    importDesign(deps, 'Lotus');
-    expect(importDesign(deps, 'lotus').name).toBe('lotus (2)');
-    expect(saveImportedDesign(deps, { imageUri: deps.files.temp('x.png'), width: 1, height: 1, mode: 'photo', detail: 99, inverted: true, name: ' ' })).toEqual({ ok: false, error: 'empty' });
-    expect(saveImportedDesign(deps, { imageUri: deps.files.temp('y.png'), width: 1, height: 1, mode: 'photo', detail: 5, inverted: true, name: 'x'.repeat(41) })).toEqual({ ok: false, error: 'too_long' });
-    const third = importDesign(deps, 'Rose');
+    await importDesign(deps, 'Lotus');
+    expect((await importDesign(deps, 'lotus')).name).toBe('lotus (2)');
+    expect(await saveImportedDesign(deps, { imageUri: deps.files.temp('x.png'), width: 1, height: 1, mode: 'photo', detail: 99, inverted: true, name: ' ' })).toEqual({ ok: false, error: 'empty' });
+    expect(await saveImportedDesign(deps, { imageUri: deps.files.temp('y.png'), width: 1, height: 1, mode: 'photo', detail: 5, inverted: true, name: 'x'.repeat(41) })).toEqual({ ok: false, error: 'too_long' });
+    const third = await importDesign(deps, 'Rose');
     expect(renameDesign(deps, third.id, 'LOTUS')).toEqual({ ok: true, id: third.id, name: 'LOTUS (3)' });
     expect(renameDesign(deps, third.id, 'LOTUS (3)')).toEqual({ ok: true, id: third.id, name: 'LOTUS (3)' }); // unchanged
     expect(listUserDesigns(deps.db)).toHaveLength(3);
@@ -58,7 +58,7 @@ describe('§3.9 imported designs', () => {
 
   it('deleting a design used by a result: result keeps its photo and reads "Deleted design"; id never reused', async () => {
     const deps = makeTestDeps();
-    const d = importDesign(deps);
+    const d = await importDesign(deps);
     const ref = `user:${d.id}` as const;
     saveOverlay(deps, ref, 'paper', openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state);
     const saved = await saveResult(deps, { kind: 'photo', fileUri: deps.files.temp('p.jpg'), designRef: ref, person: '', occasion: null, drawnOn: 'paper', date: '2026-12-08', note: '' });
@@ -70,7 +70,7 @@ describe('§3.9 imported designs', () => {
     expect(getResult(deps.db, saved.id)!.designRef).toBe('deleted');
     expect(deps.files.exists(getResult(deps.db, saved.id)!.filePath)).toBe(true);
     expect(getTraceState(deps.db, ref, 'paper')).toBeNull();
-    expect(importDesign(deps, 'Next').id).toBe(d.id + 1);
+    expect((await importDesign(deps, 'Next')).id).toBe(d.id + 1);
   });
 });
 
@@ -213,7 +213,7 @@ describe('housekeeping', () => {
   it('S-19 delete all: every table, every app folder → Onboarding again', async () => {
     const deps = makeTestDeps();
     completeOnboarding(deps);
-    importDesign(deps);
+    await importDesign(deps);
     toggleFavorite(deps, 'x');
     await saveResult(deps, { kind: 'photo', fileUri: deps.files.temp('a.jpg'), designRef: null, person: '', occasion: null, drawnOn: null, date: '2026-12-08', note: '' });
     deps.files.files.set('timelapse-tmp/s/f.jpg', new Uint8Array(1));

@@ -1,6 +1,13 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Stack } from 'expo-router';
 
-/** S-07 Import your image (product.md §5). */
-export default function ImportScreen() {
-  return <Placeholder id="S-07" name="Import your image" />;
+import { ImportScreen } from '@/features/import/ImportScreen';
+
+/** S-07 Import your image (product.md §5) — mockup app bar + 1-2-3 stepper, no native header. */
+export default function ImportRoute() {
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ImportScreen />
+    </>
+  );
 }

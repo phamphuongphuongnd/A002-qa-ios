@@ -1,0 +1,51 @@
+/** @jest-environment node */
+import { dragCorner, fitRect, initialCrop, MIN_CROP, moveRect, shrinkTo, toImagePixels } from '../crop';
+import { sliderValue } from '../sliderValue';
+
+const area = fitRect(2000, 1000, 320, 400); // landscape photo in a portrait frame
+
+describe('S-07 crop', () => {
+  it('fits the picture inside the frame', () => {
+    expect(area).toEqual({ x: 0, y: 120, w: 320, h: 160 });
+  });
+  it('starts with the largest centred rectangle of the ratio', () => {
+    expect(initialCrop(area, 'free')).toEqual(area);
+    expect(initialCrop(area, 'square')).toEqual({ x: 80, y: 120, w: 160, h: 160 });
+    const tf = initialCrop(area, 'threeFour');
+    expect(tf.h).toBe(160);
+    expect(tf.w / tf.h).toBeCloseTo(0.75);
+  });
+  it('moves inside the picture only', () => {
+    const r = { x: 80, y: 120, w: 160, h: 160 };
+    expect(moveRect(r, 500, 500, area)).toEqual({ x: 160, y: 120, w: 160, h: 160 });
+    expect(moveRect(r, -500, 0, area).x).toBe(0);
+  });
+  it('drags a corner with the opposite corner fixed, keeps the ratio and the minimum', () => {
+    const r = { x: 80, y: 120, w: 160, h: 160 };
+    const free = dragCorner(r, 'br', -40, -100, area, 'free');
+    expect(free).toEqual({ x: 80, y: 120, w: 120, h: MIN_CROP });
+    const sq = dragCorner(r, 'tl', 40, 0, area, 'square');
+    expect(sq.w).toBe(120);
+    expect(sq.h).toBe(120);
+    expect(sq.x + sq.w).toBe(240);
+    expect(sq.y + sq.h).toBe(280);
+    const big = dragCorner(r, 'br', 999, 999, area, 'free');
+    expect(big.x + big.w).toBe(320);
+    expect(big.y + big.h).toBe(280);
+  });
+  it('maps the rectangle to image pixels', () => {
+    expect(toImagePixels({ x: 80, y: 120, w: 160, h: 160 }, area, 2000, 1000)).toEqual({ originX: 500, originY: 0, width: 1000, height: 1000 });
+    expect(toImagePixels(area, area, 2000, 1000)).toEqual({ originX: 0, originY: 0, width: 2000, height: 1000 });
+  });
+  it('shrinks to 2,048 on the long edge', () => {
+    expect(shrinkTo(4000, 3000, 2048)).toEqual({ width: 2048, height: 1536 });
+    expect(shrinkTo(1000, 800, 2048)).toBeNull();
+  });
+  it('Detail slider position → 1…10', () => {
+    expect(sliderValue(0, 200)).toBe(1);
+    expect(sliderValue(200, 200)).toBe(10);
+    expect(sliderValue(100, 200)).toBe(6);
+    expect(sliderValue(-5, 200)).toBe(1);
+    expect(sliderValue(50, 0)).toBe(1);
+  });
+});

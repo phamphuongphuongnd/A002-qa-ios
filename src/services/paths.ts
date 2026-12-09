@@ -12,8 +12,14 @@ export const RESULTS_DIR = 'results';
 export const TIMELAPSE_TMP_DIR = 'timelapse-tmp';
 /** Folders a backup carries and a restore replaces. */
 export const BACKUP_ROOTS = [DESIGNS_DIR, RESULTS_DIR] as const;
+/** Restore (src/backup): the backup's files are staged here while the file is checked… */
+export const RESTORE_STAGING = 'restore-staging';
+/** …the phone's folders wait here during "Replace", so a failure can put them back… */
+export const RESTORE_OLD = 'restore-old';
+/** …and this journal says a "Replace" is under way (crash recovery at the next start). */
+export const RESTORE_JOURNAL = 'restore-journal.json';
 /** Every folder the app owns (Delete all data empties them). */
-export const APP_ROOTS = [DESIGNS_DIR, RESULTS_DIR, TIMELAPSE_TMP_DIR] as const;
+export const APP_ROOTS = [DESIGNS_DIR, RESULTS_DIR, TIMELAPSE_TMP_DIR, RESTORE_STAGING, RESTORE_OLD] as const;
 
 export const THUMB_EDGE = 512;
 

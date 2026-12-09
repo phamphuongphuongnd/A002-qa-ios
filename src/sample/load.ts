@@ -21,7 +21,7 @@ export interface SampleImages {
 export async function loadSampleData(deps: AppDeps, images: SampleImages): Promise<{ resultIds: number[]; designId: number }> {
   if (getSetting(deps.db, 'sampleLoaded')) throw new Error('Sample data is already loaded');
   for (const id of [...SAMPLE_FAVORITES].reverse()) toggleFavorite(deps, id);
-  const d = saveImportedDesign(deps, { ...SAMPLE_DESIGN, imageUri: await images.design() });
+  const d = await saveImportedDesign(deps, { ...SAMPLE_DESIGN, imageUri: await images.design() });
   if (!d.ok) throw new Error(`sample design: ${d.error}`);
   const resultIds: number[] = [];
   // Oldest first, so "saved at" follows the days (For chips: most recently used first).

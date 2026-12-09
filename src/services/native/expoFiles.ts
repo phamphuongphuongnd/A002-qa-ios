@@ -50,9 +50,10 @@ export const expoFileStore: FileStore = {
       return [];
     }
   },
-  importFile(fromUri, path) {
+  async importFile(fromUri, path) {
     ensureParent(path);
-    new File(fromUri).move(fileAt(path), { overwrite: true });
+    // move() is a Promise in expo-file-system 58: resolved = the file is at `path`.
+    await new File(fromUri).move(fileAt(path), { overwrite: true });
   },
   deleteFile(path) {
     try {
@@ -81,7 +82,7 @@ export const expoImageTools: ImageTools = {
       const ref = await ImageManipulator.manipulate(fileAt(fromPath).uri, { maxWidth: maxEdge, maxHeight: maxEdge }).renderAsync();
       const out = await ref.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
       ensureParent(toPath);
-      new File(out.uri).move(fileAt(toPath), { overwrite: true });
+      await new File(out.uri).move(fileAt(toPath), { overwrite: true });
       return true;
     } catch {
       return false;

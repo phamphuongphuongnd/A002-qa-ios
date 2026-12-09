@@ -1,0 +1,313 @@
+/**
+ * S-07 Import your image (product.md §3.9 / §5 S-07, mockup `screens.import`), three steps in one screen:
+ * 1 Choose (system photo picker — no permission — or "Take a photo"), 2 Crop (Free / Square / 3:4, Rotate, Next),
+ * 3 Make lines (preview, Detail 1–10, Invert, Keep photo, name "My design N", Save / Save & trace → S-05 On paper).
+ * Too small (< 300 px) / unreadable images say so; leaving from step 2–3 asks "Discard this image?".
+ * The line-art core is 2D's `src/lineart` (through ./lineArt.ts).
+ */
+import { Image } from 'expo-image';
+import { useRouter, type Href } from 'expo-router';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
+import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { DETAIL_DEFAULT, imageSizeProblem, MAX_DESIGN_NAME_LENGTH, validateDesignName } from '@/domain/userDesigns';
+import { t } from '@/i18n';
+import { routes } from '@/routes';
+import { appDeps } from '@/services/app';
+import { defaultDesignName, saveImportedDesign } from '@/services/designs';
+import { useTheme, withAlpha } from '@/theme';
+import { Button, IconButton, ListGroup, ListRow, Note, Segmented, TextField, Txt, showToast, useDiscardGuard } from '@/ui';
+
+import { openAppSettings } from '../results/photosNative';
+import { AppBar, COLUMN_MAX, Page } from '../settings/AppBar';
+import { useAndroidKeyboardRoom } from '../settings/keyboardRoom';
+import { fitRect, initialCrop, RATIOS, toImagePixels, type Ratio, type Rect } from './crop';
+import { cameraRefused, chooseFromPhotos, cropTo, pendingPhoto, rotate90, takePhoto, type PickOutcome, type Picked } from './imageOps';
+import { BigChoice, CropFrame, DetailSlider, Stepper } from './ImportParts';
+import { forgetLineArtSource, toLineArt, type LineArtResult } from './lineArt';
+
+type Problem = 'too_small' | 'unreadable' | null;
+
+export function ImportScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  const kbRoom = useAndroidKeyboardRoom(scroll);
+  const { width: winW, height: winH } = useWindowDimensions();
+  const { colors, radius, space } = useTheme();
+  const col = Math.min(winW, COLUMN_MAX) - 32;
+
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [picked, setPicked] = useState<Picked | null>(null);
+  const [cropped, setCropped] = useState<Picked | null>(null);
+  const [problem, setProblem] = useState<Problem>(null);
+  const [hideCamera, setHideCamera] = useState(false);
+  const [working, setWorking] = useState(false);
+  const [ratio, setRatio] = useState<Ratio>('free');
+  const [rect, setRect] = useState<Rect | null>(null);
+  const [detail, setDetail] = useState(DETAIL_DEFAULT);
+  const [shownDetail, setShownDetail] = useState(DETAIL_DEFAULT);
+  const [invert, setInvert] = useState(false);
+  const [keepPhoto, setKeepPhoto] = useState(false);
+  const [preview, setPreview] = useState<LineArtResult | null>(null);
+  const [name, setName] = useState(() => defaultDesignName(appDeps));
+  const [nameError, setNameError] = useState<string | undefined>();
+  const [leaveTo, setLeaveTo] = useState<Href | null>(null);
+  const saving = useRef(false);
+  const renderSeq = useRef(0);
+  // Leaving S-07 frees the decoded crop (≤ 2,048 px) and the last preview PNG.
+  useEffect(() => forgetLineArtSource, []);
+
+  const discard = useDiscardGuard(!!picked && !leaveTo, { title: t('results:s07.discardTitle'), body: t('results:s07.discardBody') });
+
+  // Leave only after the render that turned the discard guard off.
+  useEffect(() => {
+    if (leaveTo) router.replace(leaveTo);
+  }, [leaveTo, router]);
+
+  useEffect(() => {
+    let live = true;
+    void cameraRefused().then((r) => live && setHideCamera(r));
+    // The camera may have closed the app on a low-memory phone: its photo comes back here.
+    void pendingPhoto().then((r) => live && r && accept(r));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  // ---------------------------------------------------------------- step 1
+  function accept(r: PickOutcome) {
+    if (!r.ok) {
+      if (r.reason === 'unreadable') setProblem('unreadable');
+      if (r.reason === 'denied') {
+        void cameraRefused().then(setHideCamera);
+        showToast({ message: t('results:s07.cameraOff'), icon: 'alert', duration: 4000, action: { label: t('results:s07.openSettings'), onPress: openAppSettings } });
+      }
+      return;
+    }
+    const p = imageSizeProblem(r.image.width, r.image.height);
+    setProblem(p);
+    if (p) return;
+    setPicked(r.image);
+    setRatio('free');
+    setRect(null);
+    setStep(2);
+  }
+  const run = async (f: () => Promise<PickOutcome>) => {
+    if (working) return;
+    setWorking(true);
+    setProblem(null);
+    const r = await f();
+    setWorking(false);
+    accept(r);
+  };
+
+  // ---------------------------------------------------------------- step 2
+  const frame = { w: col, h: Math.round(Math.min(420, winH * 0.52)) };
+  const area = useMemo(() => (picked ? fitRect(picked.width, picked.height, frame.w, frame.h) : null), [picked, frame.w, frame.h]);
+  const crop = rect ?? (area ? initialCrop(area, ratio) : null);
+
+  const rotate = async () => {
+    if (!picked || working) return;
+    setWorking(true);
+    try {
+      setPicked(await rotate90(picked));
+      setRect(null);
+    } catch {
+      setProblem('unreadable');
+    }
+    setWorking(false);
+  };
+
+  const toLines = async () => {
+    if (!picked || !area || !crop || working) return;
+    setWorking(true);
+    try {
+      const out = await cropTo(picked, toImagePixels(crop, area, picked.width, picked.height));
+      const p = imageSizeProblem(out.width, out.height);
+      if (p) {
+        setProblem(p);
+        setWorking(false);
+        return;
+      }
+      setProblem(null);
+      setCropped(out);
+      setStep(3);
+      const mine = ++renderSeq.current;
+      const first = await toLineArt(out.uri, out, { detail, invert, keepPhoto, preview: true });
+      if (mine === renderSeq.current) setPreview(first);
+    } catch {
+      setProblem('unreadable');
+    }
+    setWorking(false);
+  };
+
+  // ---------------------------------------------------------------- step 3
+  const render = async (opts: { detail?: number; invert?: boolean; keepPhoto?: boolean }) => {
+    if (!cropped) return;
+    const mine = ++renderSeq.current;
+    setWorking(true);
+    try {
+      const next = await toLineArt(cropped.uri, cropped, { detail, invert, keepPhoto, ...opts, preview: true });
+      // Quick slider moves: only the newest request may show (an older one can finish later).
+      if (mine === renderSeq.current) setPreview(next);
+    } catch {
+      setProblem('unreadable');
+    }
+    if (mine === renderSeq.current) setWorking(false);
+  };
+
+  const save = async (trace: boolean) => {
+    if (!cropped || saving.current) return;
+    const err = validateDesignName(name);
+    if (err) return setNameError(err === 'empty' ? t('results:s07.nameEmpty') : t('results:s07.nameTooLong'));
+    saving.current = true;
+    setWorking(true);
+    try {
+      const art = await toLineArt(cropped.uri, cropped, { detail, invert, keepPhoto });
+      const out = await saveImportedDesign(appDeps, { imageUri: art.uri, width: art.width, height: art.height, mode: art.mode, detail, inverted: invert, name });
+      if (!out.ok) {
+        saving.current = false;
+        setWorking(false);
+        return setNameError(out.error === 'empty' ? t('results:s07.nameEmpty') : t('results:s07.nameTooLong'));
+      }
+      showToast({ message: t('results:s07.saved') });
+      setLeaveTo(trace ? routes.trace(`user:${out.id}`, { mode: 'paper' }) : routes.favorites({ segment: 'designs' }));
+    } catch {
+      saving.current = false;
+      setWorking(false);
+      showToast({ message: t('results:s07.saveFailed'), tone: 'error', icon: 'alert' });
+    }
+  };
+
+  const title = step === 1 ? t('results:s07.title') : step === 2 ? t('results:s07.cropTitle') : t('results:s07.linesTitle');
+  const problemNote = problem ? (
+    <Note icon="alert" tone="error">
+      <Txt variant="label">{problem === 'too_small' ? t('results:s07.tooSmall') : t('results:s07.unreadable')}</Txt>
+      <Txt variant="bodySm">{problem === 'too_small' ? t('results:s07.tooSmallHint') : t('results:s07.unreadableHint')}</Txt>
+    </Note>
+  ) : null;
+  const spinner = (
+    <View style={[StyleSheet.absoluteFill, styles.center, { backgroundColor: withAlpha(colors.paper, 0.6) }]} accessibilityLabel={t('results:s07.working')} accessible>
+      <ActivityIndicator size="large" color={colors.henna} />
+    </View>
+  );
+
+  return (
+    <Page>
+      <AppBar title={title} onLeft={() => router.back()} />
+      <Stepper step={step} />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingBottom: kbRoom + insets.bottom + 24, gap: space[3] }]}>
+          {step === 1 ? (
+            <>
+              <BigChoice icon="image" title={t('results:s07.chooseTitle')} body={t('results:s07.chooseBody')} onPress={() => void run(chooseFromPhotos)} testID="choose-photos" />
+              {hideCamera ? null : <BigChoice icon="camera" title={t('results:s07.takeTitle')} body={t('results:s07.takeBody')} onPress={() => void run(takePhoto)} testID="take-photo" />}
+              <Note icon="shield">{t('results:s07.privacy')}</Note>
+              {problemNote}
+              {working ? <ActivityIndicator color={colors.henna} style={{ marginTop: space[4] }} /> : null}
+            </>
+          ) : null}
+
+          {step === 2 && picked && area && crop ? (
+            <>
+              <View>
+                <CropFrame uri={picked.uri} frame={frame} area={area} rect={crop} ratio={ratio} onChange={setRect} />
+                {working ? spinner : null}
+              </View>
+              <View style={styles.row}>
+                <Segmented<Ratio>
+                  style={{ flex: 1 }}
+                  options={RATIOS.map((r) => ({ value: r, label: t(`results:s07.ratio.${r}`) }))}
+                  value={ratio}
+                  onChange={(r) => {
+                    setRatio(r);
+                    setRect(null);
+                  }}
+                />
+                <IconButton icon="rotate" tone="sunken" accessibilityLabel={t('results:s07.rotate')} onPress={rotate} disabled={working} testID="rotate" />
+              </View>
+              {problemNote}
+              <Button label={t('results:s07.next')} block onPress={toLines} disabled={working} testID="next" />
+            </>
+          ) : null}
+
+          {step === 3 && cropped ? (
+            <>
+              <View style={[styles.preview, { height: Math.round(Math.min(250, winH * 0.32)), borderRadius: radius.lg, borderColor: colors.line, backgroundColor: invert && !keepPhoto ? '#1A1A1A' : '#FFFFFF' }]}>
+                {preview ? <Image source={{ uri: preview.uri }} style={StyleSheet.absoluteFill} contentFit="contain" accessibilityLabel={t('results:s07.preview')} /> : null}
+                {working ? spinner : null}
+              </View>
+              {problemNote}
+              <View style={{ gap: space[1] }}>
+                <View style={styles.between}>
+                  <Txt variant="label">{t('results:s07.detail')}</Txt>
+                  <Txt variant="label">{String(shownDetail)}</Txt>
+                </View>
+                <DetailSlider
+                  value={shownDetail}
+                  disabled={keepPhoto}
+                  onChange={setShownDetail}
+                  onRelease={(v) => {
+                    setDetail(v);
+                    void render({ detail: v });
+                  }}
+                />
+              </View>
+              <ListGroup style={styles.flat}>
+                <ListRow
+                  title={t('results:s07.invert')}
+                  subtitle={t('results:s07.invertHint')}
+                  switchValue={invert}
+                  onSwitch={(v) => {
+                    if (keepPhoto) return;
+                    setInvert(v);
+                    void render({ invert: v });
+                  }}
+                  testID="invert"
+                />
+                <ListRow
+                  title={t('results:s07.keepPhoto')}
+                  switchValue={keepPhoto}
+                  onSwitch={(v) => {
+                    setKeepPhoto(v);
+                    void render({ keepPhoto: v });
+                  }}
+                  testID="keep-photo"
+                />
+              </ListGroup>
+              <TextField
+                label={t('results:s07.name')}
+                defaultValue={name}
+                onChangeText={(v) => {
+                  setName(v);
+                  if (nameError) setNameError(undefined);
+                }}
+                maxLength={MAX_DESIGN_NAME_LENGTH + 10}
+                error={nameError}
+                autoCapitalize="sentences"
+                testID="design-name"
+              />
+              <View style={styles.row}>
+                <Button label={t('results:s07.save')} variant="secondary" onPress={() => void save(false)} disabled={working} style={styles.saveBtn} testID="save" />
+                <Button label={t('results:s07.saveTrace')} icon="paper" onPress={() => void save(true)} disabled={working} style={{ flex: 1 }} block testID="save-trace" />
+              </View>
+            </>
+          ) : null}
+        </ScrollView>
+      </KeyboardAvoidingView>
+      {discard}
+    </Page>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { paddingHorizontal: 16, paddingTop: 16, width: '100%', maxWidth: COLUMN_MAX, alignSelf: 'center' },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  between: { flexDirection: 'row', justifyContent: 'space-between' },
+  preview: { overflow: 'hidden', borderWidth: 1 },
+  flat: { marginHorizontal: 0 },
+  saveBtn: { minWidth: 108 },
+});

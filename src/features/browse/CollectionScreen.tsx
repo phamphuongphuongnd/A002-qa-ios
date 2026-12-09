@@ -10,14 +10,14 @@ import { isCollection } from '@/domain/occasions';
 import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { useFavoriteIds } from '@/services/app';
-import { EmptyState, IconButton, useToastOffset } from '@/ui';
+import { EmptyState, IconButton, TAB_TOAST_OFFSET, useToastOffset } from '@/ui';
 
 import { occasionLabel, sortLabel } from './labels';
 import { collectionItems } from './model';
 import { AppBar, BigTitle, LinkButton, PatternGrid, SectionHeader, sortItems } from './parts';
 import { useMenu, type MenuAnchor } from './PopupMenu';
 
-/** S-02a Collection: one occasion, its own sort (not saved), grid like S-02. */
+/** S-02a Collection: one occasion, its own sort (not saved), grid like S-02. Pushed inside the Library tab (tab bar stays). */
 export function CollectionScreen() {
   const insets = useSafeAreaInsets();
   const { occasion } = useLocalSearchParams<{ occasion: string }>();
@@ -28,7 +28,7 @@ export function CollectionScreen() {
   const items = useMemo(() => (valid ? collectionItems(CATALOG, occasion, sort) : []), [valid, occasion, sort]);
   const menu = useMenu();
   const anchor = useRef<MenuAnchor>(null);
-  useToastOffset(16);
+  useToastOffset(TAB_TOAST_OFFSET);
   const openSort = () => menu.open(sortItems(sort, setSort), anchor.current);
 
   if (!valid)
@@ -57,7 +57,7 @@ export function CollectionScreen() {
           </View>
         }
       />
-      <PatternGrid testID="collection-grid" items={items} favorites={favorites} header={header} footer={<View style={{ height: insets.bottom + 24 }} />} />
+      <PatternGrid testID="collection-grid" items={items} favorites={favorites} header={header} footer={<View style={{ height: 24 }} />} />
       {menu.element}
     </View>
   );

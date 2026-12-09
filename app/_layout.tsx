@@ -15,7 +15,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { ensureMigrated } from '@/db';
 import { useOnboarded } from '@/features/browse/useOnboarded';
 import { perfMark } from '@/perf/marks';
-import { runStartupHousekeeping } from '@/services/app';
+import { runStartupHousekeeping, runStartupRecovery } from '@/services/app';
 import { afterFirstScreen, FALLBACK_MS, firstScreenSettled } from '@/services/startupGate';
 import { keepSplash, useTheme } from '@/theme';
 import { AppRoot } from '@/ui';
@@ -47,7 +47,14 @@ export default function RootLayout() {
   useEffect(() => {
     perfMark('migrateStart');
     ensureMigrated().then(
-      () => (perfMark('migrated'), setDbState('ready')),
+      async () => {
+        perfMark('migrated');
+        // A restore killed half-way is finished or rolled back before any screen reads the data (2C); ~1 ms when
+        // there is nothing to recover. Its own failure must not keep the app shut: housekeeping retries it later.
+        await runStartupRecovery().catch(() => {});
+        perfMark('recovered');
+        setDbState('ready');
+      },
       () => setDbState('failed'),
     );
   }, [attempt]);
@@ -57,7 +64,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     const id = setTimeout(firstScreenSettled, FALLBACK_MS);
-    const cancel = afterFirstScreen(runStartupHousekeeping);
+    const cancel = afterFirstScreen(() => void runStartupHousekeeping());
     return () => {
       clearTimeout(id);
       cancel();
@@ -112,7 +119,6 @@ function RootStack() {
     >
       <Stack.Protected guard={onboarded}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen name="collection/[occasion]" options={{ headerShown: false }} />
         <Stack.Screen
           name="filters"
           options={{ headerShown: false, presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: false, sheetCornerRadius: 28, contentStyle: { backgroundColor: colors.paperRaised } }}

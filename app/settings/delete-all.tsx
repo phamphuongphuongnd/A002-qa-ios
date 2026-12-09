@@ -1,6 +1,13 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Stack } from 'expo-router';
 
-/** S-19 Delete all data (product.md §5). */
-export default function DeleteAllScreen() {
-  return <Placeholder id="S-19" name="Delete all data" />;
+import { DeleteAllScreen } from '@/features/settings/DeleteAllScreen';
+
+/** S-19 Delete all data (product.md §5) — mockup app bar, no native header. */
+export default function Route() {
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <DeleteAllScreen />
+    </>
+  );
 }

@@ -5,7 +5,7 @@ import { deleteAllRows } from '@/db/repos/data';
 import { listUserDesigns } from '@/db/repos/designs';
 import { resultFilePaths } from '@/db/repos/results';
 
-import { APP_ROOTS, BACKUP_ROOTS, TIMELAPSE_TMP_DIR, isVideoPath } from './paths';
+import { APP_ROOTS, BACKUP_ROOTS, RESTORE_JOURNAL, RESTORE_OLD, RESTORE_STAGING, TIMELAPSE_TMP_DIR, isVideoPath } from './paths';
 import type { AppDeps, FileStore } from './ports';
 
 /**
@@ -31,6 +31,8 @@ export function cleanUpOnStart(deps: Pick<AppDeps, 'db' | 'files'>, activeSessio
     // No row at all but files on disk is not "an interrupted save" (a database that failed to open, a restore that
     // stopped half-way): keep the files — losing someone's photos is worse than a few stray MB.
     if (used.size === 0) return { frames, orphans };
+    // A restore left unfinished (recoverInterruptedRestore runs first; if it could not finish, keep everything).
+    if (deps.files.exists(RESTORE_JOURNAL) || deps.files.list(RESTORE_OLD).length || deps.files.list(RESTORE_STAGING).length) return { frames, orphans };
     for (const root of BACKUP_ROOTS) {
       for (const p of deps.files.list(root)) {
         if (!used.has(p)) {
@@ -73,6 +75,7 @@ export function storageUse(files: FileStore): StorageUse {
 export function deleteAllData(deps: Pick<AppDeps, 'db' | 'files'>): void {
   deleteAllRows(deps.db);
   for (const root of APP_ROOTS) deps.files.deleteDir(root);
+  deps.files.deleteFile(RESTORE_JOURNAL);
 }
 
 /** S-19: the Delete button is enabled once "DELETE" is typed (case-sensitive, spaces around ignored). */

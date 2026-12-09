@@ -1,6 +1,13 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Tabs } from 'expo-router';
 
-/** S-11 My henna (product.md §5). */
-export default function MyHennaScreen() {
-  return <Placeholder id="S-11" name="My henna" />;
+import { MyHennaScreen } from '@/features/results/MyHennaScreen';
+
+/** S-11 My henna (product.md §5) — the mockup draws its own big title, no tab header. */
+export default function MyHennaRoute() {
+  return (
+    <>
+      <Tabs.Screen options={{ headerShown: false }} />
+      <MyHennaScreen />
+    </>
+  );
 }

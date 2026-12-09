@@ -1,0 +1,100 @@
+/**
+ * The app was killed in the middle of a restore: put the phone back into ONE consistent state at the next start,
+ * before anything reads the photos (and before the orphan clean-up, which would otherwise delete files of the restore).
+ *
+ * - Killed while opening the file (staging only, no journal): the staged files are removed. Nothing else changed.
+ * - Killed during "Replace" (journal present):
+ *   - the journal's token is in the database (`restoreId`) ⇒ the restored rows were committed ⇒ FINISH: staged folders
+ *     still waiting are moved in, folders the backup doesn't have are removed, the old folders deleted;
+ *   - otherwise ⇒ the rows are the phone's own (SQLite rolled the transaction back) ⇒ ROLL BACK: every folder moved
+ *     aside goes back, folders moved in are removed.
+ * - A journal that can't be read (killed while writing it — before any folder moved): roll back from what is on disk.
+ * Every step is idempotent: killed again during recovery, the next start completes it.
+ */
+import { getSetting } from '@/db/repos/settings';
+import type { AppDb } from '@/db/types';
+import { BACKUP_ROOTS, RESTORE_JOURNAL, RESTORE_OLD, RESTORE_STAGING } from '@/services/paths';
+
+import type { BackupFiles, RestoreJournal } from './service';
+
+export type RecoveryOutcome = 'nothing' | 'staging_removed' | 'finished' | 'rolled_back';
+
+async function readJournal(files: BackupFiles): Promise<RestoreJournal | null> {
+  if (!files.exists(RESTORE_JOURNAL)) return null;
+  const src = files.openRead(RESTORE_JOURNAL);
+  try {
+    const parts: Uint8Array[] = [];
+    for (let n = 0; n < 64; n++) {
+      const p = await src.read(64 * 1024);
+      if (!p.length) break;
+      parts.push(p);
+    }
+    const all = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) {
+      all.set(p, o);
+      o += p.length;
+    }
+    const j = JSON.parse(new TextDecoder().decode(all)) as RestoreJournal;
+    return j && j.v === 1 && typeof j.token === 'string' && Array.isArray(j.roots) ? j : null;
+  } catch {
+    return null;
+  } finally {
+    src.close();
+  }
+}
+
+const has = (files: BackupFiles, dir: string) => files.list(dir).length > 0;
+
+/** Call once at app start (after migrations, before screens read photos / before `cleanUpOnStart`). Never throws. */
+export async function recoverInterruptedRestore(deps: { db: AppDb; files: BackupFiles }): Promise<RecoveryOutcome> {
+  const { db, files } = deps;
+  try {
+    const journalFile = files.exists(RESTORE_JOURNAL);
+    const oldLeft = BACKUP_ROOTS.some((r) => has(files, `${RESTORE_OLD}/${r}`));
+    if (!journalFile && !oldLeft) {
+      if (!has(files, RESTORE_STAGING)) return 'nothing';
+      files.deleteDir(RESTORE_STAGING);
+      return 'staging_removed';
+    }
+
+    const journal = await readJournal(files);
+    const committed = !!journal && getSetting(db, 'restoreId') === journal.token;
+    if (committed) {
+      for (const { root, hasNew } of journal.roots) {
+        const staged = `${RESTORE_STAGING}/${root}`;
+        if (has(files, staged)) {
+          // Not moved in yet: whatever is at `root` is the old folder.
+          files.deleteDir(root);
+          await files.moveDir(staged, root);
+        } else if (!hasNew) {
+          // The backup has no such folder: the phone's old one must go.
+          files.deleteDir(root);
+        }
+      }
+      files.deleteDir(RESTORE_OLD);
+      files.deleteDir(RESTORE_STAGING);
+      files.deleteFile(RESTORE_JOURNAL);
+      return 'finished';
+    }
+
+    // Roll back. Without a readable journal: whatever was moved aside goes back (a folder never moved aside stays).
+    const roots = journal?.roots ?? BACKUP_ROOTS.map((root) => ({ root, hadOld: true, hasNew: true }));
+    for (const { root, hadOld } of roots) {
+      if (has(files, `${RESTORE_OLD}/${root}`)) {
+        files.deleteDir(root);
+        await files.moveDir(`${RESTORE_OLD}/${root}`, root);
+      } else if (!hadOld) {
+        // The phone had nothing here: anything present was moved in by the restore.
+        files.deleteDir(root);
+      }
+    }
+    files.deleteDir(RESTORE_STAGING);
+    files.deleteDir(RESTORE_OLD);
+    files.deleteFile(RESTORE_JOURNAL);
+    return 'rolled_back';
+  } catch {
+    // Next start tries again; the journal is only removed once a recovery completed.
+    return 'nothing';
+  }
+}

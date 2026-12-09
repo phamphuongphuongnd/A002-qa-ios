@@ -302,7 +302,7 @@
 
 ### S-18 Privacy & about
 - "No account. No ads. No internet. Your photos, videos and designs stay on this phone unless you share or back them up."
-  Camera chỉ dùng khi đang ở màn vẽ. Liên hệ: email nhà phát triển (M&A Global VN). Phiên bản.
+  Camera chỉ dùng khi đang ở màn vẽ. Phiên bản. Không có dòng liên hệ / email (Phương 9/12).
 
 ### S-19 Delete all data
 - Liệt kê sẽ xoá: kết quả (ảnh / video trong app), mẫu đã nhập, yêu thích, cài đặt. "Copies already saved to Photos are not deleted."

@@ -12,8 +12,12 @@ import { getSettings, type AppSettings } from '@/db/repos/settings';
 import type { ResultRow, UserDesignRow } from '@/db/types';
 import { personSuggestions } from '@/domain/results';
 
+import { recoverInterruptedRestore } from '@/backup/recovery';
+import { expoBackupFiles } from '@/backup/native';
+
 import { cleanUpOnStart } from './housekeeping';
 import { expoFileStore, expoImageTools } from './native/expoFiles';
+import { makeVideoThumb } from './native/videoThumb';
 import type { AppDeps } from './ports';
 
 const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
@@ -21,13 +25,25 @@ const hex = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, '
 export const appDeps: AppDeps = {
   db,
   files: expoFileStore,
-  images: expoImageTools,
+  images: { ...expoImageTools, makeVideoThumb },
   clock: { now: () => new Date() },
   token: () => hex(getRandomBytes(4)),
 };
 
-/** Call once after the first screen settled (app/_layout.tsx: `afterFirstScreen(runStartupHousekeeping)`). */
-export function runStartupHousekeeping(): void {
+/**
+ * A restore killed half-way is finished or rolled back (src/backup/recovery.ts). app/_layout.tsx: await it after
+ * `ensureMigrated()` and before the first screen (it only does work after such a crash; otherwise ~1 ms of checks).
+ */
+export function runStartupRecovery() {
+  return recoverInterruptedRestore({ db, files: expoBackupFiles });
+}
+
+/**
+ * Once the first screen settled (app/_layout.tsx: `afterFirstScreen(() => void runStartupHousekeeping())`):
+ * the restore recovery first (a no-op when already done), then orphan frames / files.
+ */
+export async function runStartupHousekeeping(): Promise<void> {
+  await runStartupRecovery();
   cleanUpOnStart(appDeps);
 }
 
