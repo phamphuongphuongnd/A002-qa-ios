@@ -23,7 +23,6 @@ import {
   savedToastKey,
   saveWithPhotos,
   slowCaptureNote,
-  slowCaptureSeconds,
   stepLabelParts,
   stepView,
   tipsToShow,
@@ -199,21 +198,15 @@ describe('recording phases on S-05 (§3.8)', () => {
     expect(makingPercent(Number.NaN)).toBe(0);
   });
 
-  it('§3.8 time left while making (local pace until 2D) and the slow-phone capture note', () => {
-    expect(makingLeftMs(0.02, 10_000)).toBeNull(); // too early
-    expect(makingLeftMs(0.5, 1_000)).toBeNull();
-    expect(makingLeftMs(0.42, 126_000)).toBeCloseTo(174_000, -3); // 42 % after 2:06 → ~2:54 left
+  it('§3.8 time left while making (2D etaMs, from 10 %) and the slow-phone capture note (2D intervalMs)', () => {
+    expect(makingLeftMs({ progress: 0.05, etaMs: 400_000 })).toBeNull(); // codec still warming up
+    expect(makingLeftMs({ progress: 0.42, etaMs: null })).toBeNull();
+    expect(makingLeftMs({ progress: 0.42, etaMs: 174_000 })).toBe(174_000);
     expect(leftMinutes(174_000)).toBe(3);
     expect(leftMinutes(59_000)).toBe(0);
-    // chosen 0.5 s; the phone manages 0.7 s
-    expect(slowCaptureSeconds(500, 60_000, 85)).toBe('0.7');
-    expect(slowCaptureSeconds(500, 60_000, 119)).toBeNull(); // keeps up
-    expect(slowCaptureSeconds(500, 4_000, 5)).toBeNull(); // too few frames to tell
-    expect(slowCaptureSeconds(1000, 120_000, 80)).toBe('1.5');
-    // 2D's measured interval wins once the snapshot has it
-    expect(slowCaptureNote({ elapsedMs: 60_000, frames: 119, requestedIntervalMs: 500, intervalMs: 700 }, 500)).toBe('0.7');
-    expect(slowCaptureNote({ elapsedMs: 60_000, frames: 85, requestedIntervalMs: 500, intervalMs: 500 }, 500)).toBeNull();
-    expect(slowCaptureNote({ elapsedMs: 60_000, frames: 85 }, 500)).toBe('0.7');
+    expect(slowCaptureNote({ requestedIntervalMs: 500, intervalMs: 700 })).toBe('0.7');
+    expect(slowCaptureNote({ requestedIntervalMs: 500, intervalMs: 500 })).toBeNull();
+    expect(slowCaptureNote({ requestedIntervalMs: 1000, intervalMs: 1500 })).toBe('1.5');
   });
 });
 

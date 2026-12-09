@@ -97,41 +97,20 @@ export function makingEstimate(recordedMs: number, intervalMs: number): { minute
 /** Encoder progress 0–1 → whole percent (never 100 before it is done). */
 export const makingPercent = (p: number) => Math.min(99, Math.max(0, Math.floor((Number.isFinite(p) ? p : 0) * 100)));
 
-/**
- * Time left while making the video ("42% · about 3 min left", product.md §3.8), from the encoder's pace so far.
- * Fallback until 2D (snapshot.etaMs) is on dev. null = too early to say.
- */
-export function makingLeftMs(progress: number, sinceMs: number): number | null {
-  if (!Number.isFinite(progress) || progress < 0.05 || sinceMs < 1500) return null;
-  return Math.max(0, (sinceMs * (1 - Math.min(1, progress))) / progress);
+/** 2D reports an ETA before the codec warmed up that runs high: "about N min left" only from this progress on. */
+export const ETA_MIN_PROGRESS = 0.1;
+
+/** "42% · about 3 min left" (product.md §3.8): 2D's snapshot.etaMs once progress ≥ 10 %; null = no line. */
+export function makingLeftMs(snap: { progress: number; etaMs: number | null }): number | null {
+  return snap.etaMs != null && Number.isFinite(snap.etaMs) && snap.progress >= ETA_MIN_PROGRESS ? Math.max(0, snap.etaMs) : null;
 }
 
 /** Whole minutes for "about N min left" (rounded up); 0 = "less than a minute left". */
 export const leftMinutes = (ms: number) => (ms < 60000 ? 0 : Math.ceil(ms / 60000));
 
-/**
- * The phone can't keep the chosen interval: the real one in seconds ("Capturing every 0.7 s on this phone", §3.8), else
- * null. Fallback until 2D (snapshot.intervalMs) is on dev: recording time / frames (first frame comes after
- * one full interval, hence + 0.5), only once enough frames make it stable.
- */
-export function slowCaptureSeconds(chosenMs: number, elapsedMs: number, frames: number): string | null {
-  if (frames < 10 || chosenMs <= 0) return null;
-  const actual = elapsedMs / (frames + 0.5);
-  if (actual <= chosenMs * 1.15) return null;
-  return seconds1(actual);
-}
-
-/** 2D's pace fields on the recorder snapshot (wt/2d-camera `src/timelapse/pace.ts`): optional until 2D is on dev. */
-export type PaceFields = Partial<{ requestedIntervalMs: number; intervalMs: number; etaMs: number }>;
-
-const seconds1 = (ms: number) => String(Math.round(ms / 100) / 10);
-
-/** S-05 while recording: 2D's real interval when it differs from the chosen one, else the local fallback above. */
-export function slowCaptureNote(snap: { elapsedMs: number; frames: number } & PaceFields, chosenMs: number): string | null {
-  if (snap.intervalMs !== undefined && snap.requestedIntervalMs !== undefined) {
-    return snap.intervalMs > snap.requestedIntervalMs ? seconds1(snap.intervalMs) : null;
-  }
-  return slowCaptureSeconds(chosenMs, snap.elapsedMs, snap.frames);
+/** S-05 while recording: the phone can't keep the chosen interval → "Capturing every 0.7 s on this phone" (§3.8). */
+export function slowCaptureNote(snap: { requestedIntervalMs: number; intervalMs: number }): string | null {
+  return snap.intervalMs > snap.requestedIntervalMs ? String(Math.round(snap.intervalMs / 100) / 10) : null;
 }
 
 // ---------------------------------------------------------------- design drawing

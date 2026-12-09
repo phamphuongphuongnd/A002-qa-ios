@@ -1,11 +1,12 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { useEffect, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 
 import { HennaTimelapse } from '../../modules/henna-timelapse';
 
 import { canStartRecording, DEFAULT_INTERVAL_MS, type TimelapseInterval } from '@/domain/timelapsePlan';
 
+import { DEFAULT_ENCODE_MS_PER_FRAME } from './pace';
 import { TimelapseRecorder, VIDEO_LONG_EDGE, type RecorderDeps, type Snapshot } from './recorder';
 
 /** Frames of each recording live in cache/timelapse/<session>/ until the video is made or dropped. */
@@ -112,6 +113,7 @@ function makeDeps(capture: DepsHolder): RecorderDeps | null {
         // never written
       }
     },
+    encodeMsPerFrame: DEFAULT_ENCODE_MS_PER_FRAME[Platform.OS === 'ios' ? 'ios' : 'android'],
     makeOutputPath: () => {
       const dir = capture.deps.outputDir?.() ?? plain(outputDir().uri);
       return `${plain(dir).replace(/\/$/, '')}/timelapse-${Date.now()}.mp4`;

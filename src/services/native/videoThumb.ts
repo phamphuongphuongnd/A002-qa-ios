@@ -7,6 +7,8 @@ import { File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import { createVideoPlayer } from 'expo-video';
 
+import { adoptIntoFiles } from './expoFiles';
+
 const docFile = (path: string) => new File(Paths.document, path);
 
 export async function makeVideoThumb(videoPath: string, toPath: string, maxEdge: number, atMs: number): Promise<boolean> {
@@ -18,9 +20,8 @@ export async function makeVideoThumb(videoPath: string, toPath: string, maxEdge:
     if (!frame) return false;
     const ref = await ImageManipulator.manipulate(frame).renderAsync();
     const out = await ref.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
-    const dest = docFile(toPath);
-    dest.parentDirectory.create({ idempotent: true, intermediates: true });
-    await new File(out.uri).move(dest, { overwrite: true });
+    // Copied, not moved, out of the cache (../adoptFile.ts).
+    await adoptIntoFiles(out.uri, toPath);
     return true;
   } catch {
     return false;

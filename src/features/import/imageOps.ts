@@ -65,6 +65,19 @@ export async function cameraRefused(): Promise<boolean> {
   }
 }
 
+/**
+ * Camera not asked yet (or refused once but Android may still ask) → explain first, then the system prompt
+ * (product.md §6: camera is asked "after an explanation").
+ */
+export async function cameraNeedsExplain(): Promise<boolean> {
+  try {
+    const p = await ImagePicker.getCameraPermissionsAsync();
+    return !p.granted && p.canAskAgain;
+  } catch {
+    return false;
+  }
+}
+
 export async function takePhoto(): Promise<PickOutcome> {
   try {
     const p = await ImagePicker.requestCameraPermissionsAsync();

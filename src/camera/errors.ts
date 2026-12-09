@@ -5,6 +5,18 @@ export function classifyCameraError(message: string): 'busy' | 'error' {
     : 'error';
 }
 
+/** An error this soon after the torch changed is the torch's (VisionCamera reports torch failures through onError). */
+export const TORCH_ERROR_WINDOW_MS = 1500;
+
+/**
+ * A torch failure, not a camera failure: the flash refused (Samsung blocks it in power saving / low battery — seen on
+ * a Galaxy A13 at 14 %), or no flash unit. The camera keeps running; only the torch goes off.
+ */
+export function isTorchError(message: string, msSinceTorchChange: number | null): boolean {
+  if (/torch|flash/i.test(message)) return true;
+  return msSinceTorchChange != null && msSinceTorchChange >= 0 && msSinceTorchChange <= TORCH_ERROR_WINDOW_MS;
+}
+
 /** Errors that don't mean the camera failed (operation cancelled because the session isn't running yet / anymore). */
 export function isBenignCameraError(message: string): boolean {
   return /OperationCanceledException|Camera is not active/i.test(message);

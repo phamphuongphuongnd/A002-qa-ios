@@ -3,7 +3,7 @@
  * lives in a SharedValue (gestures run on the UI thread), the rest in React state. Saved after every change, when a
  * gesture ends, when the app goes to the background and when the screen closes.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 
@@ -49,10 +49,10 @@ function open(key: string, ref: DesignRef | null, mode: OverlayMode, view: Size,
 }
 
 /** Saves one (design, mode) — never throws (a failed write only loses the remembered position). */
-function persist(ref: DesignRef | null, mode: OverlayMode, look: OverlayLook, t: OverlayTransform): void {
+function persist(ref: DesignRef | null, mode: OverlayMode, look: OverlayLook, t: OverlayTransform, view: Size): void {
   if (!ref) return;
   try {
-    saveOverlay(appDeps, ref, mode, { ...look, ...t });
+    saveOverlay(appDeps, ref, mode, { ...look, ...t }, view);
   } catch (e) {
     // keep going — the screen never breaks over a remembered position
     traceLog(`saveOverlay failed ${String(e)}`);
@@ -63,6 +63,11 @@ export function useRememberedOverlay(ref: DesignRef | null, mode: OverlayMode, v
   const key = `${ref ?? ''}|${mode}|${stepCount}`;
   const [st, setSt] = useState<Opened>(() => open(key, ref, mode, view, stepCount));
   const transform = useSharedValue<OverlayTransform>(st.t);
+  // The view the transform's dp are in (saved as fractions of it); read by the save callbacks, never during render.
+  const viewRef = useRef(view);
+  useEffect(() => {
+    viewRef.current = view;
+  });
   // Hand ⇄ Paper (or the design's step count arrived): open that one (state adjusted during render, React docs).
   let cur = st;
   if (st.key !== key) {
@@ -75,13 +80,13 @@ export function useRememberedOverlay(ref: DesignRef | null, mode: OverlayMode, v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st.key]);
 
-  const save = useCallback(() => persist(st.ref, st.mode, st.look, transform.get()), [st, transform]);
+  const save = useCallback(() => persist(st.ref, st.mode, st.look, transform.get(), viewRef.current), [st, transform]);
 
   const setLook = useCallback(
     (patch: Partial<OverlayLook>) => {
       setSt((prev) => {
         const next = { ...prev, look: { ...prev.look, ...patch } };
-        persist(next.ref, next.mode, next.look, transform.get());
+        persist(next.ref, next.mode, next.look, transform.get(), viewRef.current);
         return next;
       });
     },
@@ -92,7 +97,7 @@ export function useRememberedOverlay(ref: DesignRef | null, mode: OverlayMode, v
     (next: OverlayTransform) => {
       transform.set(next);
       setSt((prev) => {
-        persist(prev.ref, prev.mode, prev.look, next);
+        persist(prev.ref, prev.mode, prev.look, next, viewRef.current);
         return { ...prev, flipH: next.flipH };
       });
     },

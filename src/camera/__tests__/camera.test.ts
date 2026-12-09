@@ -1,4 +1,4 @@
-import { classifyCameraError, isBenignCameraError } from '../errors';
+import { classifyCameraError, isBenignCameraError, isTorchError, TORCH_ERROR_WINDOW_MS } from '../errors';
 import { fitLongSide, jpegQuality100 } from '../size';
 import { neutralZoomFor, nextZoomPreset, zoomPresets } from '../zoom';
 
@@ -69,4 +69,19 @@ describe('camera errors', () => {
 it('zoom/torch set before the session runs is not an error', () => {
   expect(isBenignCameraError('androidx.camera.core.CameraControl$OperationCanceledException: Camera is not active.')).toBe(true);
   expect(isBenignCameraError('Camera is in use')).toBe(false);
+});
+
+describe('torch errors (A13 power saving: the flash refuses, the camera keeps running)', () => {
+  test('a torch / flash message is a torch error whenever it comes', () => {
+    expect(isTorchError('No flash unit', null)).toBe(true);
+    expect(isTorchError('Torch is not available', 60_000)).toBe(true);
+  });
+  test('any error right after switching the torch on is the torch', () => {
+    expect(isTorchError('Encountered an unknown error', 80)).toBe(true);
+    expect(isTorchError('Encountered an unknown error', TORCH_ERROR_WINDOW_MS)).toBe(true);
+  });
+  test('later or unrelated errors stay camera errors', () => {
+    expect(isTorchError('Camera device is already in use!', TORCH_ERROR_WINDOW_MS + 1)).toBe(false);
+    expect(isTorchError('Encountered a fatal Camera error!', null)).toBe(false);
+  });
 });

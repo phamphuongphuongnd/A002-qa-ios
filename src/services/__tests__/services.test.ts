@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { listUserDesigns, getUserDesign, listFavoriteIds } from '@/db/repos/designs';
-import { getResult, getTraceState, listResults, listResultsForDesign } from '@/db/repos/results';
+import { getResult, getTraceState, listResults, listResultsForDesign, upsertTraceState } from '@/db/repos/results';
 import { getSettings } from '@/db/repos/settings';
 import { rawRows } from '@/db/raw';
 import { TABLE_NAMES } from '@/db/repos/data';
@@ -60,7 +60,7 @@ describe('§3.9 imported designs', () => {
     const deps = makeTestDeps();
     const d = await importDesign(deps);
     const ref = `user:${d.id}` as const;
-    saveOverlay(deps, ref, 'paper', openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state);
+    saveOverlay(deps, ref, 'paper', openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state, view);
     const saved = await saveResult(deps, { kind: 'photo', fileUri: deps.files.temp('p.jpg'), designRef: ref, person: '', occasion: null, drawnOn: 'paper', date: '2026-12-08', note: '' });
     if (!saved.ok) throw new Error('save');
     const file = getUserDesign(deps.db, d.id)!.filePath;
@@ -139,13 +139,34 @@ describe('§3.4 remembered overlay per design + mode', () => {
     expect(first.remembered).toBe(false);
     expect(first.state).toMatchObject({ opacity: 55, lineColor: 'white', flipH: true, scale: 1, x: 180, y: 320 });
     const moved = { ...first.state, x: 150, scale: 2.5, rotation: 90, opacity: 70, lineColor: 'henna' as const, stepIndex: 2 };
-    saveOverlay(deps, ref, 'hand', moved);
+    saveOverlay(deps, ref, 'hand', moved, view);
     expect(openOverlay(deps, { designRef: ref, mode: 'hand', view, stepCount: 3 })).toEqual({ state: moved, remembered: true });
     expect(openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 3 }).state).toMatchObject({ opacity: 75, lineColor: 'black', flipH: false });
-    // Fewer steps / smaller screen next time: made safe.
-    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view: { width: 100, height: 100 }, stepCount: 2 }).state).toMatchObject({ x: 100, stepIndex: 1 });
+    // Fewer steps next time: made safe.
+    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view, stepCount: 2 }).state).toMatchObject({ stepIndex: 1 });
     expect(withDrawingHand(moved, 'hand', 'right').flipH).toBe(false);
     expect(withDrawingHand(moved, 'paper', 'left')).toBe(moved);
+  });
+
+  it('the centre is stored as a fraction of the view: another screen size keeps the same place (not dp)', () => {
+    const deps = makeTestDeps();
+    const ref = 'catalog:palm-lotus-01' as const;
+    const state = { ...openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state, x: 90, y: 480 }; // ¼ across, ¾ down
+    saveOverlay(deps, ref, 'paper', state, view);
+    expect(getTraceState(deps.db, ref, 'paper')).toMatchObject({ x: 0.25, y: 0.75 });
+    expect(openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state).toMatchObject({ x: 90, y: 480 });
+    // a tablet / split-screen / smaller phone: same relative place, scale (relative to the view's width) unchanged
+    expect(openOverlay(deps, { designRef: ref, mode: 'paper', view: { width: 800, height: 1280 }, stepCount: 1 }).state).toMatchObject({ x: 200, y: 960, scale: 1 });
+    expect(openOverlay(deps, { designRef: ref, mode: 'paper', view: { width: 320, height: 568 }, stepCount: 1 }).state).toMatchObject({ x: 80, y: 426 });
+  });
+
+  it('rows saved before (dp) still open where they were, kept inside a smaller view', () => {
+    const deps = makeTestDeps();
+    const ref = 'catalog:palm-lotus-01' as const;
+    // as the old saveOverlay wrote it: dp
+    upsertTraceState(deps.db, { designRef: ref, mode: 'hand', x: 150, y: 300, scale: 1.5, rotation: 0, flipH: false, opacity: 55, lineColor: 'white', stepIndex: 0, showAll: false, showGrid: false, strokeWidth: 'normal', updatedAt: '2026-12-01T00:00:00.000Z' });
+    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view, stepCount: 1 }).state).toMatchObject({ x: 150, y: 300, scale: 1.5 });
+    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view: { width: 100, height: 100 }, stepCount: 1 }).state).toMatchObject({ x: 100, y: 100 });
   });
 });
 

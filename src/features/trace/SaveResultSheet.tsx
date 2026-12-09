@@ -6,7 +6,7 @@
 import { File } from 'expo-file-system';
 import { Image } from 'expo-image';
 import { useEffect, useRef, useState } from 'react';
-import { Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { localDate } from '@/domain/dates';
@@ -38,7 +38,8 @@ export function SaveResultSheet({
   onSaved,
   onShown,
 }: {
-  photo: string;
+  /** null = still being taken: the sheet opens at once (shutter → S-08 ≤ 1 s), the photo drops in when ready. */
+  photo: string | null;
   designRef: DesignRef | null;
   designName: string | null;
   mode: 'hand' | 'paper' | 'lightbox';
@@ -66,13 +67,14 @@ export function SaveResultSheet({
   }, [shownCb]);
 
   const close = () => {
-    dropTempFile(photo);
+    // a photo still on its way is dropped by Trace when it arrives (the sheet is gone by then)
+    if (photo) dropTempFile(photo);
     onClose();
   };
 
   const save = async (toPhotos: boolean) => {
     // A double tap must not save twice (A006 B-70): the ref flips before React re-renders.
-    if (saving.current) return;
+    if (saving.current || !photo) return;
     saving.current = true;
     setBusy(toPhotos ? 'photos' : 'save');
     setError(null);
@@ -96,7 +98,7 @@ export function SaveResultSheet({
           {error}
         </Txt>
       ) : null}
-      <Button testID="save-result" label={t('trace:s08.save')} onPress={() => void save(false)} loading={busy === 'save'} disabled={!!busy} block />
+      <Button testID="save-result" label={t('trace:s08.save')} onPress={() => void save(false)} loading={busy === 'save'} disabled={!!busy || !photo} block />
       <View style={styles.row}>
         <Button
           testID="save-photos"
@@ -106,7 +108,7 @@ export function SaveResultSheet({
           size="sm"
           onPress={() => void save(true)}
           loading={busy === 'photos'}
-          disabled={!!busy}
+          disabled={!!busy || !photo}
           style={{ flexGrow: 1, flexBasis: 200 }}
         />
         <Button testID="retake" label={t('trace:s08.retake')} variant="ghost" size="sm" onPress={close} disabled={!!busy} style={{ flexGrow: 0 }} />
@@ -127,11 +129,17 @@ export function SaveResultSheet({
           <Pressable
             testID="photo-zoom"
             onPress={() => setZoom(true)}
+            disabled={!photo}
+            accessibilityState={{ busy: !photo }}
             accessibilityRole="imagebutton"
             accessibilityLabel={t('trace:s08.photoAlt')}
             style={[styles.thumb, { borderRadius: radius.md, backgroundColor: colors.paperSunken }]}
           >
-            <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            {photo ? (
+              <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+            ) : (
+              <ActivityIndicator testID="photo-pending" color={colors.inkMuted} style={StyleSheet.absoluteFill} />
+            )}
           </Pressable>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Txt accessibilityRole="header" variant="title" maxFontSizeMultiplier={1.3}>
@@ -145,7 +153,7 @@ export function SaveResultSheet({
         <ResultForm draft={draft} onChange={setDraft} people={people} today={today} />
         {inlineButtons ? buttons : null}
       </Sheet>
-      <PhotoZoom uri={photo} visible={zoom} onClose={() => setZoom(false)} />
+      {photo ? <PhotoZoom uri={photo} visible={zoom} onClose={() => setZoom(false)} /> : null}
     </>
   );
 }

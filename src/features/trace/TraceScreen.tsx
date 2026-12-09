@@ -13,7 +13,7 @@ import { GestureDetector } from 'react-native-gesture-handler';
 import { useSharedValue } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { HennaCamera, type CameraCapabilities, type CameraStatus, type HennaCameraHandle, type OverlayBurnIn, type CapturedImage } from '@/camera/HennaCamera';
+import { HennaCamera, type CameraCapabilities, type CameraStatus, type HennaCameraHandle, type OverlayBurnIn } from '@/camera/HennaCamera';
 import { useCameraAccess } from '@/camera/useCameraAccess';
 import { nextZoomPreset } from '@/camera/zoom';
 import { rawRows } from '@/db/raw';
@@ -39,22 +39,21 @@ import {
   isRecordingSession,
   lineColorHex,
   makingEstimate,
+  makingLeftMs,
   makingPercent,
   recordingClock,
   recordingPhase,
   slowCaptureNote,
   stepLabelParts,
-  type PaceFields,
   tipsToShow,
 } from './model';
-import { SaveResultSheet } from './SaveResultSheet';
+import { dropTempFile, SaveResultSheet } from './SaveResultSheet';
 import { cleanupOnTraceOpen } from './cleanup';
 import { CameraStatePanel, CoachMarks, MakingFailed, MakingVideo, SafetyCard, TraceMenu, type CameraPanel, type MenuItem } from './TracePanels';
 import { CaptureRow, FocusMark, LockLayer, OpacitySlider, Palette, PausedBanner, RecPill, RightColumn, StepRow, TopBar, TraceHint } from './TraceControls';
 import { setLastTraceMode } from './session';
 import { traceLog } from './traceLog';
 import { designSource, useTraceDesign } from './useTraceDesign';
-import { useMakingLeft } from './useMakingLeft';
 import { useRememberedOverlay } from './useRememberedOverlay';
 
 type Dialog = null | 'storage' | 'leave' | 'cancelMaking' | 'discardFailed' | 'limit';
@@ -135,7 +134,15 @@ export function TraceScreen() {
   const [hint, setHint] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ x: number; y: number; locked: boolean } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [capture, setCapture] = useState<CapturedImage | null>(null);
+  /** S-08 open: `uri` null while the photo is still being taken (the sheet opens on the shutter tap, §3.6 ≤ 1 s). */
+  const [capture, setCapture] = useState<{ id: number; uri: string | null } | null>(null);
+  const captureId = useRef(0);
+  /** Id of the S-08 sheet on screen (0 = none): a photo that arrives after it closed is deleted. */
+  const openCapture = useRef(0);
+  const closeCapture = () => {
+    openCapture.current = 0;
+    setCapture(null);
+  };
   const [shooting, setShooting] = useState(false);
   const shotAt = useRef(0);
   const [coachForced, setCoachForced] = useState(false);
@@ -196,11 +203,9 @@ export function TraceScreen() {
   );
   const snap = tl.snapshot;
   const phase = recordingPhase(snap);
-  // §3.8: 2D's snapshot.etaMs / intervalMs when present (wt/2d-camera), else local estimates.
-  const pace: typeof snap & PaceFields = snap;
-  const localLeft = useMakingLeft(phase === 'making', snap.progress);
-  const makingLeft = phase === 'making' ? (pace.etaMs ?? localLeft) : null;
-  const slowEvery = phase === 'recording' ? slowCaptureNote(snap, settings.timelapseIntervalMs) : null;
+  // §3.8: 2D's ETA while making the video and the interval it really manages while recording.
+  const makingLeft = phase === 'making' ? makingLeftMs(snap) : null;
+  const slowEvery = phase === 'recording' ? slowCaptureNote(snap) : null;
   const recording = isRecordingSession(phase);
   const making = phase === 'making' || phase === 'failed';
   const thumbRef = useRef<string | null>(null);
@@ -353,12 +358,19 @@ export function TraceScreen() {
     flash.setValue(1);
     Animated.timing(flash, { toValue: 0, duration: CAPTURE_FLASH_MS, useNativeDriver: true }).start();
     const t0 = Date.now();
+    shotAt.current = t0;
+    // S-08 opens now with a placeholder; the photo (design burnt in, file written) drops in when the camera is done.
+    const id = ++captureId.current;
+    openCapture.current = id;
+    setCapture({ id, uri: null });
     try {
       const img = await camera.current.takePhoto({ overlay: settings.includeDesignInPhotos ? burnIn() : undefined, shutterSound: settings.shutterSound });
       traceLog(`capture ${Date.now() - t0}ms ${img.width}x${img.height}`);
-      shotAt.current = t0;
-      setCapture(img);
+      // closed (Retake / ✕ / Back) before the photo was ready: nobody will save it
+      if (openCapture.current === id) setCapture({ id, uri: img.uri });
+      else dropTempFile(img.uri);
     } catch {
+      if (openCapture.current === id) closeCapture();
       showHint(t('trace:s05.photoFailed'), TOAST_MS);
     } finally {
       setShooting(false);
@@ -643,14 +655,15 @@ export function TraceScreen() {
 
       {capture ? (
         <SaveResultSheet
+          key={capture.id}
           photo={capture.uri}
           designRef={ref}
           designName={name}
           mode={mode}
           onShown={() => traceLog(`shutter → S-08 ${Date.now() - shotAt.current}ms`)}
-          onClose={() => setCapture(null)}
+          onClose={closeCapture}
           onSaved={(m) => {
-            setCapture(null);
+            closeCapture();
             if (m.action) showToast({ message: m.text, action: m.action, tone: 'trace', icon: 'check' });
             else showHint(m.text, TOAST_MS);
           }}

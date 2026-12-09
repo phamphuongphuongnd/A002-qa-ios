@@ -16,6 +16,17 @@ export type TimelapseResult = {
 
 export type PreparedImage = { path: string; width: number; height: number; sourceWidth: number; sourceHeight: number };
 
+/** Android captureCameraFrame() result: the JPEG plus where the time went (ms). */
+export type CameraFrame = {
+  path: string;
+  width: number;
+  height: number;
+  /** 'pixelcopy' (visible preview copied straight to frame size) or 'previewview' (fallback). */
+  method: string;
+  grabMs: number;
+  encodeMs: number;
+};
+
 export type TimelapseProgress = { progress: number; frames: number; total: number };
 
 /**
@@ -43,6 +54,14 @@ export interface HennaTimelapseNative {
    * full-size bitmap (48 MP photos don't run out of memory). `sourceWidth/Height` = original upright size.
    */
   prepareImage(src: string, dst: string, maxLongSide: number, quality: number): Promise<PreparedImage>;
+  /**
+   * Android only (undefined on iOS): a timelapse frame from the camera preview as the screen shows it, long side
+   * ≤ longSide, with an optional design overlay PNG drawn over it (render it once when recording starts). Much faster
+   * than takeSnapshot() + resize + save in JS.
+   */
+  captureCameraFrame?(path: string, longSide: number, quality: number, overlayPng: string | null): Promise<CameraFrame>;
+  /** Android only: forget the cached overlay PNG (recording ended). */
+  clearFrameOverlay?(): void;
   addListener(event: 'onProgress', listener: (e: TimelapseProgress) => void): EventSubscription;
 }
 
