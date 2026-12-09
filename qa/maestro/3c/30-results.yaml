@@ -22,8 +22,9 @@ name: 3c-results-light
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: s08-b-calendar-light
+# pick a day (closes the in-app calendar; ids are day-YYYY-MM-DD, the first one is the 1st of this month)
 - tapOn:
-    text: "Today"
+    id: "day-.*"
     optional: true
 - waitForAnimationToEnd:
     timeout: 3000
