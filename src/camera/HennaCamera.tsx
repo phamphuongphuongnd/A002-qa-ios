@@ -1,7 +1,8 @@
-import { Directory, Paths } from 'expo-file-system';
+import { ImageFormat } from '@shopify/react-native-skia';
+import { Directory, File, Paths } from 'expo-file-system';
 import { activateKeepAwakeAsync, deactivateKeepAwake } from 'expo-keep-awake';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { AppState, Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
+import { AppState, PixelRatio, Platform, StyleSheet, View, type LayoutChangeEvent, type StyleProp, type ViewStyle } from 'react-native';
 import { Images, type Image } from 'react-native-nitro-image';
 import {
   Camera,
@@ -13,9 +14,12 @@ import {
 } from 'react-native-vision-camera';
 
 import { viewToCoverImage, type Affine, type Size } from '@/overlay/math';
-import { renderOverlayRGBA, type OverlayRenderInput } from '@/overlay/renderOverlay';
+import { renderOverlayImage, renderOverlayRGBA, type OverlayRenderInput } from '@/overlay/renderOverlay';
+
+import { HennaTimelapse } from '../../modules/henna-timelapse';
 
 import { classifyCameraError, isBenignCameraError } from './errors';
+import { overlayKey } from './frameOverlay';
 import { fitLongSide, jpegQuality100, PHOTO_JPEG_QUALITY, PHOTO_MAX_LONG_SIDE } from './size';
 import { neutralZoomFor, zoomPresets, type ZoomPreset } from './zoom';
 
@@ -37,11 +41,20 @@ export type CameraCapabilities = {
 
 export type CapturedImage = { uri: string; path: string; width: number; height: number };
 
+/** Where a timelapse frame's time went (bench / logs). */
+export type FrameTiming = {
+  /** 'pixelcopy' | 'previewview' (Android native), 'js' (snapshot/photo + resize + save in JS). */
+  method: string;
+  totalMs: number;
+  grabMs?: number;
+  encodeMs?: number;
+};
+
 export type HennaCameraHandle = {
   /** §3.7: JPEG 0.9, long side ≤ 2 560, optional design burnt in (as framed on screen). Saved in the cache folder. */
   takePhoto(opts?: { overlay?: OverlayBurnIn; shutterSound?: boolean }): Promise<CapturedImage>;
   /** One timelapse frame (what the preview shows) as JPEG at `path`, long side ≤ `longSide`. */
-  takeFrame(opts: { path: string; longSide: number; overlay?: OverlayBurnIn }): Promise<CapturedImage>;
+  takeFrame(opts: { path: string; longSide: number; overlay?: OverlayBurnIn }): Promise<CapturedImage & { timing: FrameTiming }>;
   /** Tap: focus + meter at a view point (dp). Resolves false when the device can't. */
   focusAt(x: number, y: number): Promise<boolean>;
   /** Hold 1 s: lock AE/AF at the point. Resolves false when unsupported (caller ignores silently). */
@@ -69,9 +82,20 @@ export type HennaCameraProps = {
 };
 
 const KEEP_AWAKE_TAG = 'henna-camera';
+/** Timelapse frames are re-encoded into H.264: 85 is plenty and keeps the JPEG step short. */
+const FRAME_JPEG_QUALITY = 85;
 
 function plainPath(uriOrPath: string): string {
   return uriOrPath.startsWith('file://') ? decodeURI(uriOrPath.slice('file://'.length)) : uriOrPath;
+}
+
+function deleteQuietly(path: string): void {
+  try {
+    const f = new File(`file://${path}`);
+    if (f.exists) f.delete();
+  } catch {
+    // cache folder — cleaned by the OS eventually
+  }
 }
 
 function cameraCacheDir(): Directory {
@@ -108,6 +132,37 @@ export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, o
   const isActive = active && appActive && device != null;
   const camera = useRef<CameraRef>(null);
   const viewSize = useRef<Size>({ width: 0, height: 0 });
+  const nativeFramesFailed = useRef(false);
+  const overlayPng = useRef<{ key: string; path: string } | null>(null);
+
+  // Timelapse with the design: one overlay PNG at frame size, re-rendered only when the design / framing changes.
+  const frameOverlayPng = useCallback(async (overlay: OverlayBurnIn, longSide: number): Promise<string | null> => {
+    const view = viewSize.current;
+    if (view.width <= 0 || view.height <= 0) return null;
+    const pr = PixelRatio.get();
+    const out = fitLongSide(Math.round(view.width * pr), Math.round(view.height * pr), longSide);
+    const key = overlayKey(overlay, view, out);
+    const cached = overlayPng.current;
+    if (cached?.key === key) return cached.path;
+    const k = out.width / view.width;
+    const img = renderOverlayImage({ ...overlay, view, out, viewToOut: [k, 0, 0, k, 0, 0] });
+    if (!img) return null;
+    const f = new File(cameraCacheDir(), `tl-overlay-${Date.now()}.png`);
+    await f.write(img.encodeToBytes(ImageFormat.PNG, 100));
+    img.dispose();
+    if (cached) deleteQuietly(cached.path);
+    overlayPng.current = { key, path: plainPath(f.uri) };
+    return overlayPng.current.path;
+  }, []);
+
+  useEffect(
+    () => () => {
+      HennaTimelapse?.clearFrameOverlay?.();
+      if (overlayPng.current) deleteQuietly(overlayPng.current.path);
+      overlayPng.current = null;
+    },
+    [],
+  );
 
   const photoOutput = usePhotoOutput({
     targetResolution: CommonResolutions.QHD_4_3,
@@ -180,6 +235,24 @@ export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, o
 
       async takeFrame({ path, longSide, overlay }) {
         const target = plainPath(path);
+        const t0 = performance.now();
+        if (Platform.OS === 'android' && HennaTimelapse?.captureCameraFrame && !nativeFramesFailed.current) {
+          try {
+            const overlayPng = overlay ? await frameOverlayPng(overlay, longSide) : null;
+            const r = await HennaTimelapse.captureCameraFrame(target, longSide, FRAME_JPEG_QUALITY, overlayPng);
+            return {
+              uri: `file://${r.path}`,
+              path: r.path,
+              width: r.width,
+              height: r.height,
+              timing: { method: r.method, totalMs: Math.round(performance.now() - t0), grabMs: r.grabMs, encodeMs: r.encodeMs },
+            };
+          } catch (e) {
+            // Preview not found / PixelCopy refused on this phone: the JS path below for the rest of this screen.
+            console.warn('[camera] native frame grab failed, using the slower JS path:', e);
+            nativeFramesFailed.current = true;
+          }
+        }
         let img: Image;
         let viewToOut: Affine;
         if (Platform.OS === 'android') {
@@ -201,8 +274,14 @@ export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, o
           viewToOut = viewToCoverImage(viewSize.current, size);
         }
         img = await burnIn(img, size, overlay, viewSize.current, viewToOut);
-        await img.saveToFileAsync(target, 'jpg', 85);
-        return { uri: `file://${target}`, path: target, width: size.width, height: size.height };
+        await img.saveToFileAsync(target, 'jpg', FRAME_JPEG_QUALITY);
+        return {
+          uri: `file://${target}`,
+          path: target,
+          width: size.width,
+          height: size.height,
+          timing: { method: 'js', totalMs: Math.round(performance.now() - t0) },
+        };
       },
 
       async focusAt(x, y) {
@@ -237,7 +316,7 @@ export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, o
         }
       },
     }),
-    [photoOutput, capabilities, meteringModes],
+    [photoOutput, capabilities, meteringModes, frameOverlayPng],
   );
 
   const onLayout = useCallback(

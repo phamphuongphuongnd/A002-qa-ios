@@ -12,6 +12,9 @@ import { scheduleOnRN } from 'react-native-worklets';
 
 import { applyPan, applyPinchRotate, fitTransformW, snapRotationW, type OverlayTransform, type Size } from './math';
 
+/** dp a finger may move and still tap (focus / double-tap reset). */
+const TAP_SLOP = 12;
+
 export type OverlayGestureOptions = {
   transform: SharedValue<OverlayTransform>;
   /** Size of the area the gesture detector covers (= camera view). */
@@ -83,6 +86,7 @@ export function useOverlayGestures(o: OverlayGestureOptions) {
   const doubleTap = useTapGesture({
     enabled,
     numberOfTaps: 2,
+    maxDistance: TAP_SLOP,
     onActivate: () => {
       transform.set(fitTransformW(view.get(), transform.get().flipH));
       if (onReset) scheduleOnRN(onReset);
@@ -97,7 +101,9 @@ export function useOverlayGestures(o: OverlayGestureOptions) {
     },
   });
 
+  // A drag must never end as a tap (3C: the focus ring jumped to where a drag of the design ended).
   const singleTap = useTapGesture({
+    maxDistance: TAP_SLOP,
     onActivate: (e) => {
       if (onTap) scheduleOnRN(onTap, e.x, e.y);
     },

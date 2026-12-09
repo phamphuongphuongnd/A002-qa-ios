@@ -4,12 +4,15 @@
  *   designs/        imported designs (S-07)          → in backups
  *   results/        photos, videos, 512 px thumbs    → in backups (videos only with "Include videos")
  *   timelapse-tmp/  frames of a recording            → never backed up; cleaned when the app opens
+ *   incoming/       a cache file being copied in (.part) → never backed up; cleaned when the app opens
  * Pure (no Expo import).
  */
 
 export const DESIGNS_DIR = 'designs';
 export const RESULTS_DIR = 'results';
 export const TIMELAPSE_TMP_DIR = 'timelapse-tmp';
+/** Copies from the cache land here before their rename into place (services/adoptFile.ts). */
+export const INCOMING_DIR = 'incoming';
 /** Folders a backup carries and a restore replaces. */
 export const BACKUP_ROOTS = [DESIGNS_DIR, RESULTS_DIR] as const;
 /** Restore (src/backup): the backup's files are staged here while the file is checked… */
@@ -19,7 +22,7 @@ export const RESTORE_OLD = 'restore-old';
 /** …and this journal says a "Replace" is under way (crash recovery at the next start). */
 export const RESTORE_JOURNAL = 'restore-journal.json';
 /** Every folder the app owns (Delete all data empties them). */
-export const APP_ROOTS = [DESIGNS_DIR, RESULTS_DIR, TIMELAPSE_TMP_DIR, RESTORE_STAGING, RESTORE_OLD] as const;
+export const APP_ROOTS = [DESIGNS_DIR, RESULTS_DIR, TIMELAPSE_TMP_DIR, INCOMING_DIR, RESTORE_STAGING, RESTORE_OLD] as const;
 
 export const THUMB_EDGE = 512;
 

@@ -13,3 +13,9 @@ android {
     versionName '0.1.0'
   }
 }
+
+dependencies {
+  // FrameGrab finds the camera's PreviewView by type. compileOnly: the app already ships CameraX through
+  // react-native-vision-camera (same version); a direct type reference survives R8 renaming, a class-name string doesn't.
+  compileOnly "androidx.camera:camera-view:1.7.0-rc02"
+}

@@ -210,9 +210,12 @@ jobs:
             xcrun simctl ui "$UDID" appearance "$LOOK"; xcrun simctl ui "$UDID" content_size "$SIZE"
             mkdir -p "$OUT/$NAME"
             echo "::group::maestro $NAME ($LOOK, $SIZE)"
-            maestro --device "$UDID" test --test-output-dir "$OUT/$NAME" --debug-output "$OUT/$NAME/debug" "$FLOW" 2>&1 | tee "$OUT/$NAME/maestro.log"
+            # Each flow is capped (FLOW_TIMEOUT s): a stuck XCTest driver must not hold the macOS runner until the job limit.
+            # macOS has no `timeout`; perl alarm survives exec and ends maestro with SIGALRM (exit 142).
+            perl -e 'alarm shift; exec @ARGV' "${FLOW_TIMEOUT:-900}" maestro --device "$UDID" test --test-output-dir "$OUT/$NAME" --debug-output "$OUT/$NAME/debug" "$FLOW" 2>&1 | tee "$OUT/$NAME/maestro.log"
             CODE=${PIPESTATUS[0]}
             echo "::endgroup::"
+            if [ "$CODE" = "142" ]; then echo "::error::maestro flow timed out after ${FLOW_TIMEOUT:-900} s: $NAME"; fi
             if [ "$CODE" != "0" ]; then FAILS=$((FAILS+1)); echo "::error::maestro flow failed: $NAME"; fi
           done
           xcrun simctl ui "$UDID" appearance light; xcrun simctl ui "$UDID" content_size large
