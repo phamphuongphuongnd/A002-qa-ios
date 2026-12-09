@@ -1,0 +1,36 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-results-xxxl
+---
+# S-08 Save result (sheet) with a sample photo, S-09 Timelapse preview with a recorded MP4 (prepare.sh copies them and
+# writes their file:// URIs in place of the __QA__ marker).
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- openLink: hennatrace://save-result?photo=__QA__%2Fphoto-xxxl.jpg&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s08-a-xxxl
+- tapOn:
+    id: "occasion-eid"
+    optional: true
+- tapOn:
+    id: "date-field"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: s08-b-calendar-xxxl
+- tapOn:
+    text: "Today"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- openLink: hennatrace://timelapse?video=__QA__%2Fvideo-xxxl.mp4&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: s09-a-xxxl
