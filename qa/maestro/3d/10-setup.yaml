@@ -1,0 +1,30 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-setup
+---
+# Sample data (6 results, 1 video, 1 design), then wait until My henna shows it.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://dev/sample?auto=1
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: 00-sample
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://my-henna
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "6 results"
+    timeout: 120000
+- takeScreenshot: 01-sample-loaded

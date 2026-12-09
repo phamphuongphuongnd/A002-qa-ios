@@ -1,0 +1,118 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-actions
+---
+# iOS-only paths of 3D: add-only Photos, PHPicker, Files folder picker, share sheet, "Did you save?". Buttons by testID.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+# S-12 Save to Photos (add-only permission alert → Allow) → "Saved ✓".
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://result/6
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    text: "Save to Photos"
+- tapOn:
+    text: "Allow.*"
+    optional: true
+- extendedWaitUntil:
+    visible: "Saved.*"
+    timeout: 15000
+- takeScreenshot: a1-s12-saved-to-photos
+# S-12 Share (action row) → system share sheet.
+- tapOn:
+    text: "Share"
+    index: 1
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: a1b-s12-share-sheet
+# Close the share sheet (iPhone: tap outside it / its Close button).
+- tapOn:
+    id: "PopoverDismissRegion"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+# S-07 Choose from photos → PHPicker (no library permission).
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://import
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    id: "choose-photos"
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: a2-s07-phpicker
+- tapOn:
+    point: "20%,25%"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 15000
+- takeScreenshot: a3-s07-after-pick
+# S-14 Back up now → sheet → Save to a folder (Files picker) → Cancel; then Share… → share sheet → close → Did you save? → Yes.
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/backup
+- tapOn:
+    text: "Open"
+    optional: true
+- tapOn:
+    text: "Discard"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    id: "back-up-now"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: a4-s14-sheet
+- tapOn:
+    id: "to-folder"
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: a5-s14-files-picker
+- tapOn:
+    text: "Cancel"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: a6-s14-after-cancel
+- tapOn:
+    id: "back-up-now"
+- tapOn:
+    id: "to-share"
+- waitForAnimationToEnd:
+    timeout: 30000
+- takeScreenshot: a7-s14-share-sheet
+# Close the share sheet (iPhone: tap outside it / its Close button).
+- tapOn:
+    id: "PopoverDismissRegion"
+    optional: true
+- tapOn:
+    text: "Close"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: a8-s14-did-you-save
+- tapOn:
+    text: "Yes, it.s saved"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: a9-s14-last-backup
