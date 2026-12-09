@@ -1,0 +1,59 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-trace
+---
+# QA-3C: S-05 Trace on a simulator (no camera): permission screen → Allow → "Camera is off" (no back camera) →
+# "Use Lightbox instead"; S-06 Lightbox: first-time guide, steps, grid, Bold, lock (hint) + a11y unlock.
+# LOOK = light / dark / xxxl (the workflow sets appearance + Dynamic Type). Deep links ask "Open in …?" → Open.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- openLink: hennatrace://trace?design=catalog:palm-lotus-01&mode=hand
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s05-perm-${LOOK}
+- tapOn:
+    text: "Allow camera"
+    optional: true
+- tapOn:
+    text: "(Allow|OK)"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s05-nocamera-${LOOK}
+- tapOn:
+    text: "Use Lightbox instead"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s06-intro-${LOOK}
+- tapOn:
+    text: "Got it"
+    optional: true
+- tapOn:
+    id: "step-next"
+    optional: true
+- tapOn:
+    id: "lightbox-grid"
+    optional: true
+- tapOn:
+    id: "weight-bold"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: s06-grid-bold-${LOOK}
+- tapOn:
+    id: "lightbox-lock"
+    optional: true
+- tapOn:
+    point: "50%,40%"
+- takeScreenshot: s06-locked-${LOOK}
+- openLink: hennatrace://lightbox?design=catalog:back-paisley-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s06-paisley-${LOOK}

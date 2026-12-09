@@ -1,0 +1,53 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-results
+---
+# QA-3C: S-08 Save result (sheet) with a sample photo, S-09 Timelapse preview with a sample MP4 (PHOTO / VIDEO =
+# file:// URIs in Library/Caches/qa, set by the workflow). Each is saved once (LOOK=light only: SAVE=1).
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- openLink: hennatrace://save-result?photo=${PHOTO}&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s08-${LOOK}
+- tapOn:
+    id: "occasion-eid"
+    optional: true
+- takeScreenshot: s08-eid-${LOOK}
+- runFlow:
+    when:
+      true: ${SAVE == '1'}
+    commands:
+      - tapOn:
+          id: "save-result"
+      - waitForAnimationToEnd:
+          timeout: 6000
+      - takeScreenshot: s08-saved-${LOOK}
+- openLink: hennatrace://timelapse?video=${VIDEO}&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: s09-${LOOK}
+- runFlow:
+    when:
+      true: ${SAVE == '1'}
+    commands:
+      - tapOn:
+          id: "occasion-diwali"
+          optional: true
+      - tapOn:
+          id: "timelapse-save"
+      - waitForAnimationToEnd:
+          timeout: 6000
+      - openLink: hennatrace://my-henna
+      - tapOn:
+          text: "Open"
+          optional: true
+      - waitForAnimationToEnd:
+          timeout: 6000
+      - takeScreenshot: s11-after-3c-${LOOK}

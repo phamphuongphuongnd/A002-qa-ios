@@ -16,6 +16,10 @@ import { ensureMigrated } from '@/db';
 import { perfMark } from '@/perf/marks';
 import { FALLBACK_MS, firstScreenSettled } from '@/services/startupGate';
 import { clearCrash, CrashScreen, installCrashHandler, useCrashed } from '@/ui/Crash';
+import { keepSplash } from '@/theme';
+import { AppRoot } from '@/ui';
+
+keepSplash(); // QA-3D wiring
 
 perfMark('layoutModule');
 
@@ -55,12 +59,12 @@ export default function RootLayout() {
     return () => clearTimeout(id);
   }, [ready]);
 
-  if (dbState === 'opening') return null;
   perfMark('rootRender');
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <AppRoot ready={dbState !== 'opening'}>
         {crashed ? (
           <CrashScreen
             onReload={() => {
@@ -78,6 +82,7 @@ export default function RootLayout() {
         ) : (
           <RootStack key={mount} />
         )}
+        </AppRoot>
       </SafeAreaProvider>
     </GestureHandlerRootView>
   );

@@ -160,6 +160,68 @@ jobs:
           xcrun simctl shutdown "$UDID" || true
           if [ "$CRASHES" != "0" ] || [ "$RUNNING" = "0" ]; then echo "::error::app crashed or exited on launch"; exit 1; fi
 
+      - name: Install Maestro 2.12.1
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        run: |
+          curl -fsSL -o /tmp/maestro.zip "https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip"
+          unzip -q /tmp/maestro.zip -d "$HOME/maestro-cli"
+          BIN=$(dirname "$(find "$HOME/maestro-cli" -path '*/bin/maestro' -type f | head -1)")
+          echo "$BIN" >> "$GITHUB_PATH"
+          "$BIN/maestro" --version
+
+      - name: 'QA-3C: S-05 (no camera) / S-06 Lightbox / S-08 / S-09 (light / dark / xxxl), then save a photo + a video'
+        env:
+          DEVICE: ${{ inputs.device || 'iPhone 16' }}
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '480000'
+        run: |
+          mkdir -p out/3c
+          APP=$(ls -d build/app/*.app | head -1)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          RUNTIME_ID=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(r[-1]['identifier'])")
+          TYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys,os; d=[x for x in json.load(sys.stdin)['devicetypes'] if x['name']==os.environ['DEVICE']]; print(d[0]['identifier'] if d else '')")
+          if [ -z "$TYPE" ]; then TYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys; d=[x for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith('iPhone')]; print(d[-1]['identifier'])"); fi
+          UDID=$(xcrun simctl create qa3c "$TYPE" "$RUNTIME_ID")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b >/dev/null
+          xcrun simctl install "$UDID" "$APP"
+          DATA=$(xcrun simctl get_app_container "$UDID" "$BUNDLE" data)
+          Q="$DATA/Library/Caches/qa"
+          mkdir -p "$Q"
+          # A fresh copy per run: a save moves the file into the app.
+          fresh() {
+            cp qa/ios-sample/r1.jpg "$Q/photo-$1.jpg"
+            cp /tmp/qa3c.mp4 "$Q/video-$1.mp4"
+            PHOTO=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote('file://' + sys.argv[1], safe=''))" "$Q/photo-$1.jpg")
+            VIDEO=$(python3 -c "import urllib.parse,sys; print(urllib.parse.quote('file://' + sys.argv[1], safe=''))" "$Q/video-$1.mp4")
+          }
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force /tmp/qa3c.mp4 & REC=$!; sleep 4; kill -INT $REC; wait $REC || true
+          ls -la /tmp/qa3c.mp4 > out/3c/qa-files.txt
+          START=$(date +%s)
+          set +e
+          FAILS=0
+          run() { ( cd out/3c && maestro --device "$UDID" test "$@" >> maestro.log 2>&1 ) || { FAILS=$((FAILS+1)); echo "::warning::maestro failed: $*"; }; }
+          for LOOK in light dark xxxl; do
+            xcrun simctl ui "$UDID" appearance "$([ $LOOK = dark ] && echo dark || echo light)"
+            xcrun simctl ui "$UDID" content_size "$([ $LOOK = xxxl ] && echo accessibility-extra-extra-extra-large || echo large)"
+            run -e LOOK=$LOOK ../../qa/maestro/3c-trace.yaml
+            fresh $LOOK
+            run -e LOOK=$LOOK -e SAVE=0 -e PHOTO="$PHOTO" -e VIDEO="$VIDEO" ../../qa/maestro/3c-results.yaml
+          done
+          xcrun simctl ui "$UDID" appearance light; xcrun simctl ui "$UDID" content_size large
+          fresh save
+          run -e LOOK=save -e SAVE=1 -e PHOTO="$PHOTO" -e VIDEO="$VIDEO" ../../qa/maestro/3c-results.yaml
+          ls -laR "$DATA/Documents" > out/3c/documents.txt 2>&1
+          set -e
+          tail -80 out/3c/maestro.log
+          RUNNING=$(xcrun simctl spawn "$UDID" launchctl list | grep -c "UIKitApplication:$BUNDLE" || true)
+          CRASHES=$(find ~/Library/Logs/DiagnosticReports -newermt "@$START" \( -name '*.ips' -o -name '*.crash' \) 2>/dev/null | xargs -r grep -l "$BUNDLE" 2>/dev/null | tee out/3c/crash-reports.txt | wc -l | tr -d ' ')
+          echo "3c: maestro fails $FAILS · running $RUNNING · crash reports $CRASHES" | tee out/3c/summary.txt
+          xcrun simctl shutdown "$UDID" || true
+          if [ "$CRASHES" != "0" ]; then echo "::error::app crashed during QA-3C"; exit 1; fi
+
       - name: Upload smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
