@@ -1,0 +1,20 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3b-browse-look
+---
+# Same app state (onboarded), current appearance / text size: Library + a detail + Filters.
+- launchApp:
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Henna Trace"
+    timeout: 60000
+- takeScreenshot: ${OUT}_s02
+- openLink: hennatrace://pattern/palm-bridal-01
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Royal Bridal Mandala"
+    timeout: 15000
+- takeScreenshot: ${OUT}_s04
+- scroll
+- takeScreenshot: ${OUT}_s04_lower
