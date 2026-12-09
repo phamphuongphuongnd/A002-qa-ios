@@ -160,6 +160,59 @@ jobs:
           xcrun simctl shutdown "$UDID" || true
           if [ "$CRASHES" != "0" ] || [ "$RUNNING" = "0" ]; then echo "::error::app crashed or exited on launch"; exit 1; fi
 
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Maestro 2.12.1
+        env:
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        run: |
+          curl -fsSL -o /tmp/maestro.zip "https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip"
+          unzip -q /tmp/maestro.zip -d "$HOME/maestro-cli"
+          BIN=$(dirname "$(find "$HOME/maestro-cli" -path '*/bin/maestro' -type f | head -1)")
+          echo "$BIN" >> "$GITHUB_PATH"
+          "$BIN/maestro" --version
+
+      - name: '3B browse screens (QA-only): S-01 -> Library, Filters, Collection, Detail, Favorites, help; dark; large text'
+        env:
+          DEVICE: ${{ inputs.device || 'iPhone 16' }}
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '480000'
+        run: |
+          mkdir -p out/3b
+          APP=$(ls -d build/app/*.app | head -1)
+          BUNDLE=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")
+          RUNTIME_ID=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; r=[x for x in json.load(sys.stdin)['runtimes'] if x['platform']=='iOS' and x['isAvailable']]; print(r[-1]['identifier'])")
+          TYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys,os; d=[x for x in json.load(sys.stdin)['devicetypes'] if x['name']==os.environ['DEVICE']]; print(d[0]['identifier'] if d else '')")
+          if [ -z "$TYPE" ]; then TYPE=$(xcrun simctl list devicetypes -j | python3 -c "import json,sys; d=[x for x in json.load(sys.stdin)['devicetypes'] if x['name'].startswith('iPhone')]; print(d[-1]['identifier'])"); fi
+          UDID=$(xcrun simctl create browse3b "$TYPE" "$RUNTIME_ID")
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b >/dev/null
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl install "$UDID" "$APP"
+          START=$(date +%s)
+          set +e
+          ( cd out/3b && maestro --device "$UDID" test ../../qa/maestro/3b-browse.yaml > maestro-main.log 2>&1 )
+          M1=$?
+          xcrun simctl ui "$UDID" appearance dark
+          ( cd out/3b && maestro --device "$UDID" test -e OUT=3b_dark ../../qa/maestro/3b-browse-look.yaml > maestro-dark.log 2>&1 )
+          M2=$?
+          xcrun simctl ui "$UDID" appearance light
+          xcrun simctl ui "$UDID" content_size accessibility-extra-large
+          ( cd out/3b && maestro --device "$UDID" test -e OUT=3b_xl ../../qa/maestro/3b-browse-look.yaml > maestro-xl.log 2>&1 )
+          M3=$?
+          set -e
+          tail -60 out/3b/maestro-main.log; tail -20 out/3b/maestro-dark.log; tail -20 out/3b/maestro-xl.log
+          RUNNING=$(xcrun simctl spawn "$UDID" launchctl list | grep -c "UIKitApplication:$BUNDLE" || true)
+          CRASHES=$(find ~/Library/Logs/DiagnosticReports -newermt "@$START" \( -name '*.ips' -o -name '*.crash' \) 2>/dev/null | xargs -r grep -l "$BUNDLE" 2>/dev/null | tee out/3b/crash-reports.txt | wc -l | tr -d ' ')
+          echo "3b · maestro main=$M1 dark=$M2 xl=$M3 · running: $RUNNING · crash reports: $CRASHES" | tee out/3b/summary.txt
+          xcrun simctl shutdown "$UDID" || true
+          if [ "$CRASHES" != "0" ]; then echo "::error::app crashed during 3B flows"; exit 1; fi
+          [ "$M1$M2$M3" = "000" ] || { echo "::error::a 3B Maestro flow failed"; exit 1; }
+
       - name: Upload smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
