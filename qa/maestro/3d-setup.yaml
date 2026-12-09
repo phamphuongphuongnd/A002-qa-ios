@@ -1,0 +1,16 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-setup
+---
+# QA-3D: product.md §8 sample (6 results, 1 video, 1 design) from Library/Caches/qa. Deep links ask "Open in …?" → Open.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- openLink: hennatrace://dev/sample?auto=1
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible:
+      text: "(OK|ERR).*"
+    timeout: 90000
+- takeScreenshot: 00-sample
