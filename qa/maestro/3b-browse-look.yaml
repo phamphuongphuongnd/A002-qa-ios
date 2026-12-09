@@ -7,7 +7,7 @@ name: 3b-browse-look
 - extendedWaitUntil:
     visible: "Henna Trace"
     timeout: 60000
-- takeScreenshot: ${OUT}_s02
+- takeScreenshot: look_s02
 - openLink: hennatrace://pattern/palm-bridal-01
 - tapOn:
     text: "Open"
@@ -15,6 +15,6 @@ name: 3b-browse-look
 - extendedWaitUntil:
     visible: "Royal Bridal Mandala"
     timeout: 15000
-- takeScreenshot: ${OUT}_s04
+- takeScreenshot: look_s04
 - scroll
-- takeScreenshot: ${OUT}_s04_lower
+- takeScreenshot: look_s04_lower

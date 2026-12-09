@@ -195,16 +195,23 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
           START=$(date +%s)
           set +e
+          # takeScreenshot files land next to the flow or in ~/.maestro/tests: gather them into out/3b with a prefix.
+          collect() { find "$GITHUB_WORKSPACE" "$HOME/.maestro" -name '*.png' \( -name '3b_*' -o -name 'look_*' \) -not -path '*/out/*' 2>/dev/null | while read -r f; do mv "$f" "out/3b/$1$(basename "$f")"; done; }
           ( cd out/3b && maestro --device "$UDID" test ../../qa/maestro/3b-browse.yaml > maestro-main.log 2>&1 )
           M1=$?
+          collect 
           xcrun simctl ui "$UDID" appearance dark
-          ( cd out/3b && maestro --device "$UDID" test -e OUT=3b_dark ../../qa/maestro/3b-browse-look.yaml > maestro-dark.log 2>&1 )
+          ( cd out/3b && maestro --device "$UDID" test ../../qa/maestro/3b-browse-look.yaml > maestro-dark.log 2>&1 )
           M2=$?
+          collect dark_
           xcrun simctl ui "$UDID" appearance light
           xcrun simctl ui "$UDID" content_size accessibility-extra-large
-          ( cd out/3b && maestro --device "$UDID" test -e OUT=3b_xl ../../qa/maestro/3b-browse-look.yaml > maestro-xl.log 2>&1 )
+          ( cd out/3b && maestro --device "$UDID" test ../../qa/maestro/3b-browse-look.yaml > maestro-xl.log 2>&1 )
           M3=$?
+          collect xl_
           set -e
+          mkdir -p out/3b/debug && cp -R "$HOME/.maestro/tests" out/3b/debug/ 2>/dev/null || true
+          ls out/3b
           tail -60 out/3b/maestro-main.log; tail -20 out/3b/maestro-dark.log; tail -20 out/3b/maestro-xl.log
           RUNNING=$(xcrun simctl spawn "$UDID" launchctl list | grep -c "UIKitApplication:$BUNDLE" || true)
           CRASHES=$(find ~/Library/Logs/DiagnosticReports -newermt "@$START" \( -name '*.ips' -o -name '*.crash' \) 2>/dev/null | xargs -r grep -l "$BUNDLE" 2>/dev/null | tee out/3b/crash-reports.txt | wc -l | tr -d ' ')
