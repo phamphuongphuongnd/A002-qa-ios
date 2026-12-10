@@ -13,8 +13,12 @@ name: 3d-setup
 - tapOn:
     text: "Open"
     optional: true
-- waitForAnimationToEnd:
-    timeout: 15000
+# dev/sample writes "OK {…}" (or "ERR …") into testID sample-msg once the 6 results + video + design are in.
+- extendedWaitUntil:
+    visible:
+      id: "sample-msg"
+      text: "OK.*"
+    timeout: 120000
 - takeScreenshot: 00-sample
 # simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
 - retry:
@@ -24,7 +28,11 @@ name: 3d-setup
 - tapOn:
     text: "Open"
     optional: true
+# S-11 header: iOS merges the big title and its count into one accessibility element ("My henna, 6 results"),
+# so match the count inside it instead of the exact text; the grid cell of result 6 must be there too.
 - extendedWaitUntil:
-    visible: "6 results"
-    timeout: 120000
+    visible: ".*6 results.*"
+    timeout: 30000
+- assertVisible:
+    id: "cell-6"
 - takeScreenshot: 01-sample-loaded
