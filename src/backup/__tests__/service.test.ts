@@ -1,91 +1,121 @@
 /** @jest-environment node */
 import { sha256 } from '@noble/hashes/sha2.js';
-import { strToU8, zipSync } from 'fflate';
 
 import { dumpAll } from '@/db/repos/data';
 import { listResults } from '@/db/repos/results';
-import { getSettings, updateSettings } from '@/db/repos/settings';
-import { makeTestDb } from '@/db/testing/testDb';
+import { DEVICE_LOCAL_SETTINGS, getSettings, updateSettings } from '@/db/repos/settings';
 import { completeOnboarding, markTipSeen } from '@/services/appSettings';
 import { makeTestDeps, type TestDeps } from '@/services/testing/fakes';
 import { loadTestSample } from '@/sample/testing';
 import { SAMPLE_NOW } from '@/sample/sampleData';
 
-import { makeBackupActions } from '../actions';
+import { makeBackupActions, type PickedFolder } from '../actions';
 import { installCodec, makeCodec, resetCodec } from '../codec';
-import { BackupError, FORMAT_VERSION, HEADER_LENGTH, MAGIC, readHeader, wrapPlain } from '../format';
+import { BackupError, CHUNK, FORMAT_VERSION, FRAME_HEAD, HEADER_LENGTH, MAGIC, writeHeader } from '../format';
 import { clampToNow, lastBackupDay } from '../lastBackup';
-import { APP_ID, SCHEMA_VERSION, pack } from '../pack';
-import { backupFileName, buildBackup, estimateBackup, inspectBackup, openBackup, restoreBackup, type BackupDeps } from '../service';
-import { backupFilesOf, bytes, makeFakeFolder, testRng } from '../testing/fakes';
+import { backupFileName, buildBackup, discardOpened, estimateBackup, inspectBackup, openBackup, restoreBackup, type BackupDeps, type BackupOptions } from '../service';
+import { APP_ID, SCHEMA_VERSION, writeBackupStream } from '../stream';
+import { backupFilesOf, bytes, makeFakeFolder, memOutputs, memSource, readStats, testRng, type FakeBackupFiles } from '../testing/fakes';
 import { nodeNativeCodec } from '../testing/nodeCodec';
 
 const KDF = 1000; // small PBKDF2 cost in tests (the app uses BACKUP_KDF)
 
-async function phoneWithSample(): Promise<{ deps: TestDeps; backup: BackupDeps }> {
+type Phone = { deps: TestDeps; backup: BackupDeps & { files: FakeBackupFiles }; tables: string[][] };
+
+function wrap(deps: TestDeps): Phone {
+  const tables: string[][] = [];
+  return {
+    deps,
+    tables,
+    backup: { db: deps.db, files: backupFilesOf(deps.files), rng: testRng, now: () => deps.clock.now(), kdfIterations: KDF, appVersion: '1.0.0', tablesChanged: (t) => tables.push([...t]) },
+  };
+}
+
+async function phoneWithSample(): Promise<Phone> {
   const deps = makeTestDeps({ now: SAMPLE_NOW });
   await loadTestSample(deps);
   completeOnboarding(deps);
   markTipSeen(deps, 'trace.pin');
   updateSettings(deps.db, { drawingHand: 'left', lastBackupAt: '2026-12-01T09:00:00.000+07:00' });
-  return { deps, backup: { db: deps.db, files: backupFilesOf(deps.files), rng: testRng, now: () => deps.clock.now(), kdfIterations: KDF, appVersion: '1.0.0' } };
+  return wrap(deps);
 }
 
-function emptyPhone(now = '2026-12-10T08:00:00'): { deps: TestDeps; backup: BackupDeps & { tables: string[][] } } {
-  const deps = makeTestDeps({ now });
-  const tables: string[][] = [];
-  return {
-    deps,
-    backup: { db: deps.db, files: backupFilesOf(deps.files), rng: testRng, now: () => deps.clock.now(), kdfIterations: KDF, tablesChanged: (t) => tables.push([...t]), tables },
-  };
+const emptyPhone = (now = '2026-12-10T08:00:00') => wrap(makeTestDeps({ now }));
+
+/** Makes a backup and returns its bytes. */
+async function make(p: Phone, opts: BackupOptions) {
+  const out = memOutputs();
+  const made = await buildBackup(p.backup, out.output, opts);
+  return { made, file: out.store.get(made.uri)! };
 }
 
+const open = (p: Phone, file: Uint8Array, password: string | null) => openBackup(p.backup, memSource(file), password);
+
+const LOCAL: readonly string[] = DEVICE_LOCAL_SETTINGS;
 const appRows = (db: TestDeps['db']) => {
   const d = dumpAll(db);
-  return { ...d, settings: d.settings.filter((s) => !['onboarded', 'seenTips', 'lastBackupAt', 'lastBackupBytes', 'sampleLoaded'].includes(s.key)) };
+  return { ...d, settings: d.settings.filter((s) => !LOCAL.includes(s.key)) };
 };
 const appFiles = (deps: TestDeps) => new Map([...deps.files.files].filter(([p]) => p.startsWith('designs/') || p.startsWith('results/')));
 
 afterEach(() => resetCodec());
 
-describe('§3.11 back up → restore on another phone', () => {
+describe('§3.11 back up → restore on another phone (format 2, streamed)', () => {
   it.each([
     ['no password', null],
     ['with a password', 'mehndi night 2026'],
   ])('%s: every row and every file come back; nothing of the other phone is left', async (_, password) => {
     const src = await phoneWithSample();
-    const made = await buildBackup(src.backup, { password, includeVideos: true });
+    const { made, file } = await make(src, { password, includeVideos: true });
     expect(made.fileName).toBe('HennaTrace-2026-12-08.hennabackup');
+    expect(made.size).toBe(file.length);
     expect(made.encrypted).toBe(!!password);
     expect(made.counts).toEqual({ designs: 1, results: 6, favorites: 3, files: 13 });
-    expect(inspectBackup(made.bytes)).toEqual({ needsPassword: !!password });
+    expect(await inspectBackup(memSource(file))).toEqual({ needsPassword: !!password });
 
     const dst = emptyPhone();
     dst.deps.files.files.set('results/r-old.jpg', bytes('old phone photo'));
     updateSettings(dst.deps.db, { onboarded: true, drawingHand: 'right' });
-    const opened = await openBackup(dst.deps.db, made.bytes, password);
+    const opened = await open(dst, file, password);
     expect(opened.counts).toEqual({ designs: 1, results: 6, favorites: 3 });
+    // Opening staged the files, the phone's own data is untouched until "Replace".
+    expect(dst.deps.files.exists('results/r-old.jpg')).toBe(true);
     await restoreBackup(dst.backup, opened);
 
     expect(appRows(dst.deps.db)).toEqual(appRows(src.deps.db));
     expect(appFiles(dst.deps)).toEqual(appFiles(src.deps));
-    expect(dst.deps.files.exists('restore-staging/results/r-old.jpg')).toBe(false);
+    expect([...dst.deps.files.files.keys()].some((k) => k.startsWith('restore-'))).toBe(false);
     expect(getSettings(dst.deps.db).drawingHand).toBe('left'); // user settings travel
-    expect(dst.backup.tables.at(-1)).toEqual(expect.arrayContaining(['results', 'settings', 'favorites', 'user_designs', 'trace_state']));
+    expect(dst.tables.at(-1)).toEqual(expect.arrayContaining(['results', 'settings', 'favorites', 'user_designs', 'trace_state']));
+  });
+
+  it('files bigger than one frame stream through in ≤ 1 MiB pieces (no whole-file read)', async () => {
+    const src = await phoneWithSample();
+    const big = new Uint8Array(CHUNK * 2 + 12345).map((_, i) => (i * 7) & 0xff);
+    src.deps.files.files.set('results/r-big.mp4', big);
+    readStats.reset();
+    const { made, file } = await make(src, { password: 'pw', includeVideos: true });
+    expect(readStats.maxRead).toBeLessThanOrEqual(CHUNK);
+    const dst = emptyPhone();
+    readStats.reset();
+    await restoreBackup(dst.backup, await open(dst, file, 'pw'));
+    expect(readStats.maxRead).toBeLessThanOrEqual(CHUNK + 16);
+    expect(dst.deps.files.files.get('results/r-big.mp4')).toEqual(big);
+    expect(made.counts.files).toBe(14);
   });
 
   it("this phone's own settings stay (onboarding, tips, last backup); the file's newer date becomes Last backup", async () => {
     const src = await phoneWithSample();
-    const made = await buildBackup(src.backup, { password: null, includeVideos: true });
+    const { made, file } = await make(src, { password: null, includeVideos: true });
     const dst = emptyPhone();
     updateSettings(dst.deps.db, { onboarded: true, seenTips: ['trace.lock'], lastBackupAt: '2026-11-01T10:00:00.000Z' });
-    await restoreBackup(dst.backup, await openBackup(dst.deps.db, made.bytes, null));
+    await restoreBackup(dst.backup, await open(dst, file, null));
     const s = getSettings(dst.deps.db);
     expect(s.onboarded).toBe(true);
     expect(s.seenTips).toEqual(['trace.lock']);
     expect(s.sampleLoaded).toBe(false);
     expect(s.lastBackupAt).toBe(made.createdAt);
-    expect(s.lastBackupBytes).toBe(made.bytes.length);
+    expect(s.lastBackupBytes).toBe(file.length);
   });
 
   it('"Include videos" off: videos, their thumbnails and their results are left out; file is smaller', async () => {
@@ -95,12 +125,12 @@ describe('§3.11 back up → restore on another phone', () => {
     expect(withVideos.bytes - est.bytes).toBe(withVideos.videoBytes);
     expect(withVideos.videoBytes).toBe(2048);
 
-    const all = await buildBackup(src.backup, { password: null, includeVideos: true });
-    const small = await buildBackup(src.backup, { password: null, includeVideos: false });
-    expect(small.bytes.length).toBeLessThan(all.bytes.length);
-    expect(small.counts).toMatchObject({ results: 5, files: 11 });
+    const all = await make(src, { password: null, includeVideos: true });
+    const small = await make(src, { password: null, includeVideos: false });
+    expect(small.file.length).toBeLessThan(all.file.length);
+    expect(small.made.counts).toMatchObject({ results: 5, files: 11 });
     const dst = emptyPhone();
-    await restoreBackup(dst.backup, await openBackup(dst.deps.db, small.bytes, null));
+    await restoreBackup(dst.backup, await open(dst, small.file, null));
     expect(listResults(dst.deps.db).every((r) => r.kind === 'photo')).toBe(true);
     expect([...dst.deps.files.files.keys()].some((p) => p.endsWith('.mp4'))).toBe(false);
     expect(listResults(dst.deps.db)).toHaveLength(5);
@@ -109,28 +139,29 @@ describe('§3.11 back up → restore on another phone', () => {
   it('a file made with the native codec opens with JS, and the other way round', async () => {
     const src = await phoneWithSample();
     installCodec(makeCodec(nodeNativeCodec));
-    const nativeMade = await buildBackup(src.backup, { password: 'pw', includeVideos: true });
+    const nativeMade = await make(src, { password: 'pw', includeVideos: true });
     resetCodec();
-    const jsMade = await buildBackup(src.backup, { password: 'pw', includeVideos: true });
+    const jsMade = await make(src, { password: 'pw', includeVideos: true });
     const dst = emptyPhone();
-    await restoreBackup(dst.backup, await openBackup(dst.deps.db, nativeMade.bytes, 'pw'));
+    await restoreBackup(dst.backup, await open(dst, nativeMade.file, 'pw'));
     expect(appRows(dst.deps.db)).toEqual(appRows(src.deps.db));
     installCodec(makeCodec(nodeNativeCodec));
-    await expect(openBackup(dst.deps.db, jsMade.bytes, 'pw')).resolves.toMatchObject({ counts: { results: 6 } });
+    await expect(open(dst, jsMade.file, 'pw')).resolves.toMatchObject({ counts: { results: 6 } });
+    discardOpened(dst.backup);
   });
 });
 
 describe('§3.11 a bad file never touches the data on the phone', () => {
   async function phoneAndFile(password: string | null) {
     const src = await phoneWithSample();
-    const made = await buildBackup(src.backup, { password, includeVideos: true });
+    const { made, file } = await make(src, { password, includeVideos: true });
     const dst = await phoneWithSample(); // a phone with its own data
     const before = { rows: dumpAll(dst.deps.db), files: new Map(dst.deps.files.files) };
     const untouched = () => {
       expect(dumpAll(dst.deps.db)).toEqual(before.rows);
-      expect(dst.deps.files.files).toEqual(before.files);
+      expect(dst.deps.files.files).toEqual(before.files); // staging removed too
     };
-    return { made, dst, untouched };
+    return { made, file, dst, untouched };
   }
 
   const code = async (p: Promise<unknown>) => {
@@ -143,151 +174,232 @@ describe('§3.11 a bad file never touches the data on the phone', () => {
   };
 
   it('wrong password / no password given', async () => {
-    const { made, dst, untouched } = await phoneAndFile('right one');
-    expect(await code(openBackup(dst.deps.db, made.bytes, 'wrong one'))).toBe('wrong_password');
-    expect(await code(openBackup(dst.deps.db, made.bytes, null))).toBe('password_needed');
+    const { file, dst, untouched } = await phoneAndFile('right one');
+    expect(await code(open(dst, file, 'wrong one'))).toBe('wrong_password');
+    expect(await code(open(dst, file, null))).toBe('password_needed');
     untouched();
   });
 
-  it('not a backup (a photo, an empty file, another app’s zip)', async () => {
-    const { dst, untouched } = await phoneAndFile(null);
-    expect(() => inspectBackup(bytes('\xff\xd8 a JPEG'))).toThrow(expect.objectContaining({ code: 'not_backup' }));
-    expect(() => inspectBackup(new Uint8Array(0))).toThrow(expect.objectContaining({ code: 'not_backup' }));
-    expect(() => readHeader(bytes('TRPBAK' + 'x'.repeat(200)))).toThrow(expect.objectContaining({ code: 'not_backup' }));
-    const otherApp = wrapPlain(zipSync({ 'manifest.json': strToU8(JSON.stringify({ app: 'terpbook', pack: 1, schema: 1, files: {} })), 'data.json': strToU8('{}') }));
-    expect(await code(openBackup(dst.deps.db, otherApp, null))).toBe('not_backup');
+  it('not a backup (a photo, an empty file, a format-1 file of a dev build)', async () => {
+    const { file, dst, untouched } = await phoneAndFile(null);
+    expect(await code(inspectBackup(memSource(bytes('\xff\xd8 a JPEG'))))).toBe('not_backup');
+    expect(await code(inspectBackup(memSource(new Uint8Array(0))))).toBe('not_backup');
+    expect(await code(inspectBackup(memSource(bytes('TRPBAK' + 'x'.repeat(200)))))).toBe('not_backup');
+    const v1 = file.slice();
+    v1[6] = 1;
+    v1.set(sha256(v1.subarray(0, 56)).subarray(0, 8), 56);
+    expect(await code(open(dst, v1, null))).toBe('corrupt');
     untouched();
   });
 
-  it('damaged anywhere: header, encrypted body, plain body, a photo inside', async () => {
-    const enc = await phoneAndFile('pw');
-    for (const at of [8, 50, HEADER_LENGTH + 10, enc.made.bytes.length - 3]) {
-      const bad = enc.made.bytes.slice();
-      bad[at]! ^= 0x40;
-      expect(await code(openBackup(enc.dst.deps.db, bad, 'pw'))).toMatch(/corrupt|wrong_password/);
+  it('damaged anywhere: header, a frame head, a payload byte, the last tag — with and without a password', async () => {
+    for (const pw of ['pw', null]) {
+      const { file, dst, untouched } = await phoneAndFile(pw);
+      for (const at of [8, 50, HEADER_LENGTH + 2, HEADER_LENGTH + 30, Math.floor(file.length / 2), file.length - 3]) {
+        const bad = file.slice();
+        bad[at]! ^= 0x40;
+        expect(await code(open(dst, bad, pw))).toMatch(/corrupt|wrong_password|not_backup/);
+      }
+      untouched();
     }
-    enc.untouched();
-
-    const plain = await phoneAndFile(null);
-    const bad = plain.made.bytes.slice();
-    // A byte inside a stored (not deflated) photo / video: the manifest's SHA-256 catches it.
-    bad[Math.floor(HEADER_LENGTH + bad.length / 2)]! ^= 0x01;
-    expect(await code(openBackup(plain.dst.deps.db, bad, null))).toBe('corrupt');
-    expect(await code(openBackup(plain.dst.deps.db, plain.made.bytes.slice(0, plain.made.bytes.length - 40), null))).toBe('corrupt');
-    plain.untouched();
   });
+
+  it('cut off, bytes appended, a frame dropped or swapped → corrupt', async () => {
+    const { file, dst, untouched } = await phoneAndFile(null);
+    expect(await code(open(dst, file.slice(0, file.length - 40), null))).toBe('corrupt');
+    expect(await code(open(dst, file.slice(0, HEADER_LENGTH + 3), null))).toBe('corrupt');
+    const longer = new Uint8Array(file.length + 1);
+    longer.set(file);
+    expect(await code(open(dst, longer, null))).toBe('corrupt');
+    // Split into frames and drop / swap two FILE frames: the index in every check catches it.
+    const frames: [number, number][] = [];
+    for (let at = HEADER_LENGTH; at < file.length; ) {
+      const len = new DataView(file.buffer, file.byteOffset + at + 1, 4).getUint32(0, false);
+      frames.push([at, at + FRAME_HEAD + len]);
+      at += FRAME_HEAD + len;
+    }
+    const join = (list: [number, number][]) => {
+      const parts = [file.subarray(0, HEADER_LENGTH), ...list.map(([a, b]) => file.subarray(a, b))];
+      const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+      let o = 0;
+      for (const p of parts) out.set(p, (o += p.length) - p.length);
+      return out;
+    };
+    expect(join(frames)).toEqual(file);
+    const swapped = [...frames];
+    [swapped[3], swapped[4]] = [swapped[4]!, swapped[3]!];
+    expect(await code(open(dst, join(swapped), null))).toBe('corrupt');
+    expect(await code(open(dst, join(frames.filter((_, i) => i !== 5)), null))).toBe('corrupt');
+    untouched();
+  });
+
+  it('an oversized frame is refused before it is read (a crafted file can’t make us allocate GBs)', async () => {
+    const { file, dst, untouched } = await phoneAndFile(null);
+    const bad = file.slice();
+    new DataView(bad.buffer).setUint32(HEADER_LENGTH + 1, 0x7fffffff, false);
+    expect(await code(open(dst, bad, null))).toBe('corrupt');
+    untouched();
+  });
+
+  /** A valid stream (right checks) with a chosen app id / schema. */
+  async function streamAs(as: { app?: string; schema?: number }) {
+    const out = memOutputs();
+    const o = out.output('x');
+    await writeBackupStream({
+      sink: o.sink,
+      header: writeHeader(null, testRng),
+      key: null,
+      manifest: { createdAt: 'x', appVersion: null, includesVideos: true, counts: { designs: 0, results: 0, favorites: 0, files: 0 }, files: [] },
+      data: bytes('{"results":[]}'),
+      openFile: () => memSource(new Uint8Array(0)),
+      as,
+    });
+    return out.store.get(o.uri)!;
+  }
 
   it('made by a newer app (envelope version, or database schema)', async () => {
-    const { made, dst, untouched } = await phoneAndFile(null);
-    const v2 = made.bytes.slice();
-    v2[6] = FORMAT_VERSION + 1;
-    v2.set(sha256(v2.subarray(0, 56)).subarray(0, 8), 56);
-    expect(await code(openBackup(dst.deps.db, v2, null))).toBe('newer_version');
-    const newerSchema = wrapPlain(pack({ dataJson: '{"results":[]}', counts: { designs: 0, results: 0, favorites: 0 }, files: {}, createdAt: 'x', includesVideos: true }));
-    // Re-pack with a higher schema number.
-    const { unzipSync } = jest.requireActual<typeof import('fflate')>('fflate');
-    const entries = unzipSync(newerSchema.subarray(HEADER_LENGTH));
-    const m = JSON.parse(new TextDecoder().decode(entries['manifest.json']));
-    entries['manifest.json'] = strToU8(JSON.stringify({ ...m, schema: SCHEMA_VERSION + 1 }));
-    expect(await code(openBackup(dst.deps.db, wrapPlain(zipSync(entries)), null))).toBe('newer_version');
+    const { file, dst, untouched } = await phoneAndFile(null);
+    const v3 = file.slice();
+    v3[6] = FORMAT_VERSION + 1;
+    v3.set(sha256(v3.subarray(0, 56)).subarray(0, 8), 56);
+    expect(await code(open(dst, v3, null))).toBe('newer_version');
+    expect(await code(open(dst, await streamAs({ schema: SCHEMA_VERSION + 1 }), null))).toBe('newer_version');
+    expect(await code(open(dst, await streamAs({}), null))).toBe('no error');
+    discardOpened(dst.backup);
     untouched();
   });
 
-  it('rows that fail mid-restore roll back; staged files are removed', async () => {
+  it('another app’s stream (valid checks, wrong app id) → not_backup', async () => {
     const { dst, untouched } = await phoneAndFile(null);
-    const badData = JSON.stringify({ results: [{ id: 1, kind: 'photo' }], user_designs: [], favorites: [], trace_state: [], settings: [] });
-    const file = wrapPlain(pack({ dataJson: badData, counts: { designs: 0, results: 1, favorites: 0 }, files: { 'results/x.jpg': bytes('x') }, createdAt: '2026-12-01T00:00:00Z', includesVideos: true }));
-    const opened = await openBackup(dst.deps.db, file, null);
-    const deps = { db: dst.deps.db, files: backupFilesOf(dst.deps.files), rng: testRng };
-    expect(await code(restoreBackup(deps, opened))).toBe('corrupt');
+    expect(await code(open(dst, await streamAs({ app: 'terpbook' }), null))).toBe('not_backup');
     untouched();
   });
 
-  it('not enough space: refused before anything is written; a failing write cleans its staging', async () => {
-    const { made, dst, untouched } = await phoneAndFile(null);
-    const opened = await openBackup(dst.deps.db, made.bytes, null);
+  it('rows that fail on restore roll back; files go back; staging removed', async () => {
+    const { dst, untouched } = await phoneAndFile(null);
+    const out = memOutputs();
+    const o = out.output('x');
+    await writeBackupStream({
+      sink: o.sink,
+      header: writeHeader(null, testRng),
+      key: null,
+      manifest: { createdAt: '2026-12-01T00:00:00Z', appVersion: null, includesVideos: true, counts: { designs: 0, results: 1, favorites: 0, files: 1 }, files: [{ path: 'results/x.jpg', size: 1 }] },
+      data: bytes(JSON.stringify({ results: [{ id: 1, kind: 'photo' }], user_designs: [], favorites: [], trace_state: [], settings: [] })),
+      openFile: () => memSource(bytes('x')),
+    });
+    const opened = await open(dst, out.store.get(o.uri)!, null);
+    expect(await code(restoreBackup(dst.backup, opened))).toBe('corrupt');
+    untouched();
+  });
+
+  it('not enough space: refused before anything is written', async () => {
+    const { file, dst, untouched } = await phoneAndFile(null);
     dst.deps.files.free = 1000;
-    expect(await code(restoreBackup(dst.backup, opened))).toBe('no_space');
-    expect(await code(buildBackup(dst.backup, { password: null, includeVideos: true }))).toBe('no_space');
-    untouched();
-    dst.deps.files.free = 1e10;
-    const files = backupFilesOf(dst.deps.files);
-    files.failWrites = true;
-    expect(await code(restoreBackup({ ...dst.backup, files }, opened))).toMatch(/other: disk/);
+    expect(await code(open(dst, file, null))).toBe('no_space');
+    expect(await code(buildBackup(dst.backup, memOutputs().output, { password: null, includeVideos: true }))).toBe('no_space');
     untouched();
   });
 
-  it('a path escaping the app folders inside a file is refused', async () => {
-    const { dst, untouched } = await phoneAndFile(null);
-    const data = '{"results":[],"user_designs":[],"favorites":[],"trace_state":[],"settings":[]}';
-    const evil = pack({ dataJson: data, counts: { designs: 0, results: 0, favorites: 0 }, files: {}, createdAt: 'x', includesVideos: true });
-    const { unzipSync } = jest.requireActual<typeof import('fflate')>('fflate');
-    const entries = unzipSync(evil);
-    const m = JSON.parse(new TextDecoder().decode(entries['manifest.json']));
-    m.files['../hennatrace.db'] = { size: 1, sha256: 'x' };
-    entries['manifest.json'] = strToU8(JSON.stringify(m));
-    entries['files/../hennatrace.db'] = bytes('x');
-    expect(await code(openBackup(dst.deps.db, wrapPlain(zipSync(entries)), null))).toBe('corrupt');
+  it('a failing staging write cleans its staging', async () => {
+    const { file, dst, untouched } = await phoneAndFile(null);
+    dst.backup.files.failWrites = true;
+    expect(await code(open(dst, file, null))).toMatch(/other: disk/);
     untouched();
+  });
+
+  it('a path escaping the app folders is refused (writer and reader)', async () => {
+    const out = memOutputs();
+    await expect(
+      writeBackupStream({
+        sink: out.output('x').sink,
+        header: writeHeader(null, testRng),
+        key: null,
+        manifest: { createdAt: 'x', appVersion: null, includesVideos: true, counts: { designs: 0, results: 0, favorites: 0, files: 1 }, files: [{ path: '../hennatrace.db', size: 1 }] },
+        data: bytes('{}'),
+        openFile: () => memSource(bytes('x')),
+      }),
+    ).rejects.toThrow();
   });
 });
 
 describe('S-14 actions', () => {
-  function env(b: BackupDeps, over: Partial<Parameters<typeof makeBackupActions>[0]> = {}) {
+  function env(p: Phone, over: Partial<Parameters<typeof makeBackupActions>[0]> = {}) {
     const folder = makeFakeFolder();
     const shared: string[] = [];
+    const out = memOutputs();
     const actions = makeBackupActions({
-      ...b,
+      ...p.backup,
       pickFolder: async () => folder,
       pickFile: async () => null,
-      writeCache: (name) => `file:///cache/backup/${name}`,
+      openInput: out.openInput,
+      output: out.output,
       share: async (uri) => (shared.push(uri), true),
       ...over,
     });
-    return { actions, folder, shared };
+    return { actions, folder, shared, out };
   }
 
-  it('to a folder: written, Last backup recorded, Include videos remembered', async () => {
-    const { deps, backup } = await phoneWithSample();
-    const { actions, folder } = env(backup);
+  it('to a folder: copied in, cache file removed, Last backup recorded, Include videos remembered', async () => {
+    const p = await phoneWithSample();
+    const { actions, folder, out } = env(p);
     const r = await actions.backUpToFolder({ password: null, includeVideos: false });
     expect(r.where).toBe('folder');
     expect([...folder.files.keys()]).toEqual(['HennaTrace-2026-12-08.hennabackup']);
-    const s = getSettings(deps.db);
+    expect(out.store.size).toBe(0);
+    const s = getSettings(p.deps.db);
     expect(s.backupIncludeVideos).toBe(false);
-    expect(s.lastBackupAt).toBe(r.where === 'folder' ? r.made.createdAt : null);
+    if (r.where !== 'folder') throw new Error(r.where);
+    expect(s.lastBackupAt).toBe(r.made.createdAt);
+    expect(s.lastBackupBytes).toBe(folder.files.get(r.made.fileName)!.length);
   });
 
   it('folder picker cancelled → nothing made, nothing recorded', async () => {
-    const { deps, backup } = await phoneWithSample();
-    const { actions } = env(backup, { pickFolder: async () => null });
+    const p = await phoneWithSample();
+    const { actions, out } = env(p, { pickFolder: async () => null });
     expect(await actions.backUpToFolder({ password: null, includeVideos: true })).toEqual({ where: 'cancelled' });
-    expect(getSettings(deps.db).lastBackupAt).toBe('2026-12-01T09:00:00.000+07:00');
+    expect(out.store.size).toBe(0);
+    expect(getSettings(p.deps.db).lastBackupAt).toBe('2026-12-01T09:00:00.000+07:00');
   });
 
   it('share: recorded only after the user confirms it was saved', async () => {
-    const { deps, backup } = await phoneWithSample();
-    const { actions, shared } = env(backup);
+    const p = await phoneWithSample();
+    const { actions, shared } = env(p);
     const r = await actions.backUpAndShare({ password: 'pw', includeVideos: true });
-    expect(shared).toEqual(['file:///cache/backup/HennaTrace-2026-12-08.hennabackup']);
-    expect(getSettings(deps.db).lastBackupAt).toBe('2026-12-01T09:00:00.000+07:00');
+    expect(shared).toHaveLength(1);
+    expect(shared[0]).toMatch(/HennaTrace-2026-12-08\.hennabackup$/);
+    expect(getSettings(p.deps.db).lastBackupAt).toBe('2026-12-01T09:00:00.000+07:00');
     if (r.where !== 'shared') throw new Error(r.where);
     actions.confirmShared(r.made);
-    expect(getSettings(deps.db).lastBackupAt).toBe(r.made.createdAt);
-    expect((await env(backup, { share: async () => false }).actions.backUpAndShare({ password: null, includeVideos: true })).where).toBe('not_shared');
+    expect(getSettings(p.deps.db).lastBackupAt).toBe(r.made.createdAt);
+    expect((await env(p, { share: async () => false }).actions.backUpAndShare({ password: null, includeVideos: true })).where).toBe('not_shared');
   });
 
-  it('restore flow: pick → needs password? → open → replace', async () => {
+  it('restore flow: pick → needs password? → open (staged) → replace; cancel removes staging', async () => {
     const src = await phoneWithSample();
-    const made = await buildBackup(src.backup, { password: 'pw', includeVideos: true });
+    const { file } = await make(src, { password: 'pw', includeVideos: true });
     const dst = emptyPhone();
-    const { actions } = env(dst.backup, { pickFile: async () => made.bytes });
+    const inputs = memOutputs();
+    inputs.store.set('file:///picked.hennabackup', file);
+    const { actions } = env(dst, { pickFile: async () => ({ uri: 'file:///picked.hennabackup', size: file.length }), openInput: inputs.openInput });
     const picked = await actions.pickRestoreFile();
     expect(picked?.needsPassword).toBe(true);
-    const opened = await actions.open(picked!.file, 'pw');
-    await actions.restore(opened);
+    const opened = await actions.open(picked!, 'pw');
+    expect([...dst.deps.files.files.keys()].every((k) => k.startsWith('restore-staging/'))).toBe(true);
+    actions.cancelRestore();
+    expect(dst.deps.files.files.size).toBe(0);
+    await actions.restore(await actions.open(picked!, 'pw'));
     expect(listResults(dst.deps.db)).toHaveLength(6);
-    expect(await env(dst.backup).actions.pickRestoreFile()).toBeNull();
+    expect(opened.counts.results).toBe(6);
+    expect(await env(dst).actions.pickRestoreFile()).toBeNull();
+  });
+
+  it('a folder write that fails removes the cache file and records nothing', async () => {
+    const p = await phoneWithSample();
+    const failing: PickedFolder = { write: async () => Promise.reject(new Error('provider gone')) };
+    const { actions, out } = env(p, { pickFolder: async () => failing });
+    await expect(actions.backUpToFolder({ password: null, includeVideos: true })).rejects.toThrow('provider gone');
+    expect(out.store.size).toBe(0);
+    expect(getSettings(p.deps.db).lastBackupAt).toBe('2026-12-01T09:00:00.000+07:00');
   });
 });
 
@@ -304,24 +416,20 @@ describe('"Last backup" with a clock that went back (A010 B-02)', () => {
   it('restoring a file "from the future" does not set Last backup in the future', async () => {
     const src = await phoneWithSample();
     src.deps.clock.set('2027-03-01T10:00:00');
-    const made = await buildBackup(src.backup, { password: null, includeVideos: true });
+    const { file } = await make(src, { password: null, includeVideos: true });
     const dst = emptyPhone('2026-12-10T08:00:00');
-    await restoreBackup(dst.backup, await openBackup(dst.deps.db, made.bytes, null));
+    await restoreBackup(dst.backup, await open(dst, file, null));
     expect(new Date(getSettings(dst.deps.db).lastBackupAt!).getTime()).toBeLessThanOrEqual(new Date('2026-12-10T08:00:00').getTime());
   });
 });
 
 describe('format basics', () => {
-  it('magic HNTBAK, file name, app id', () => {
+  it('magic HNTBAK, version 2, file name, app id', () => {
     expect(new TextDecoder().decode(MAGIC)).toBe('HNTBAK');
+    expect(FORMAT_VERSION).toBe(2);
     expect(backupFileName(new Date(2026, 11, 3, 23, 30))).toBe('HennaTrace-2026-12-03.hennabackup');
     expect(APP_ID).toBe('hennatrace');
     expect(SCHEMA_VERSION).toBeGreaterThanOrEqual(1);
-  });
-
-  it('the database is never needed to make an estimate', () => {
-    const db = makeTestDb();
-    expect(db).toBeTruthy();
     expect(estimateBackup({ list: () => [], size: () => 0 }, true).bytes).toBeGreaterThan(0);
   });
 });

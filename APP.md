@@ -3,7 +3,7 @@
 > Brief tĩnh của app. **≤ 60 dòng, không ghi lịch sử** (lịch sử ở git + `memory/sessions/`).
 > Tiến độ: `CHECKLIST.md` · Kế hoạch phase + phiên con: `PLAN.md` · Tính năng: `product.md` · Test: `TESTCASES.md` · Lỗi: `BUGS.md`.
 
-**Đang ở:** Bước 2 — Phương vẽ mockup ở Claude Design ∥ làn 2A khung (2026-12-08)
+**Đang ở:** Bước 3 sắp đóng (10/12) — đã tick F-01…F-21 + lỗi lớn; còn: Take a photo hiện ảnh ≤ 1 s (3D), mở nguội ≤ 2 s (3B, A13 2,2 s), nhãn 0:00, quét chuỗi chưa dịch, gộp main. iOS làn dev qa-ios/dev chạy mỗi lần gộp
 
 ## Brief
 - **Mã app / thư mục:** `A002-henna` → `apps/A002-henna/` (dùng lại số A002 của A002-vigon đã xoá — Phương cho phép 8/12)
@@ -36,6 +36,15 @@
 - Test: `npm test` · Kiểm: `npm run check` (tsc + lint + jest) · Cài máy: `npx expo run:android` (dev) — chốt ở khung 2A
 
 ## Lưu ý dễ vấp của app (mỗi ý 1 dòng)
+- Đổi app.json/plugin → prebuild lại `android/` (bị .gitignore); bản cũ thiếu splash/icon/font 1 ngày.
+- `patches/` vá expo + expo-modules-core (S-07 phục hồi ảnh khi Android tắt app) — kiểm lại khi nâng Expo; dựng với "-Pkotlin.incremental=false" sau khi sửa Kotlin trong node_modules.
+- Route `app/dev/*` chỉ khi __DEV__/EXPO_PUBLIC_DEV_BENCH; guard Stack.Protected redirectTo /onboarding.
+- Dựng bản bench (EXPO_PUBLIC_DEV_BENCH/PERF_MARKS) để lại bundle bench ở `android/app/build/generated/assets` — bản thường/store phải xoá thư mục đó trước (Gradle không thấy biến đổi).
+- useFocusEffect cleanup phải deps ổn định (lỗi đèn tắt sau 50 ms).
+- iOS QA chạy ở repo cá nhân `phamphuongphuongnd/A002-qa-ios` (nhánh `qa-ios/<làn>`), KHÔNG ở repo tổ chức; ảnh Maestro 2.x phải dùng `--test-output-dir`.
+- expo-file-system 58: write/move/copy là async — luôn await (lint no-floating-promises đã bật).
+- A13 là armeabi-v7a (32-bit); adb không dây hay rớt → Phương bật lại Wireless debugging.
+- Máy Windows: nhiều máy ảo + Metro làm cạn bộ nhớ ảo → kiểm ≥ 8 GB trống trước Gradle; build `--no-daemon --max-workers=2`.
 - Máy ảo Android có camera ảo (cảnh 3D) — đủ thử overlay/chụp/timelapse; iOS simulator KHÔNG có camera → phần camera iOS ⏭ tới khi có máy.
 - Vẽ trên da (tay cong, ánh sáng) chỉ Phương thử thật được; ảnh store chỉ dùng kết quả thật.
 - Mẫu SVG phải nhẹ (giới hạn số nét/điểm) để overlay 60 fps trên A13.

@@ -1,0 +1,105 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-screens-dark
+---
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://my-henna
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s11-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://result/6
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s12-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://result/5
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s12-video-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s13-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/backup
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s14-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/delete-all
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s19-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/credits
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s17-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/about
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s18-dark
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://import
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s07-dark

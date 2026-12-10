@@ -4,12 +4,20 @@ import type { AppDb } from '@/db/types';
 
 import type { AppDeps, Clock, FileStore, ImageTools } from '../ports';
 
+export const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
 export interface FakeFiles extends FileStore {
   /** Relative path → bytes (app files). */
   files: Map<string, Uint8Array>;
   /** Absolute uris outside the app (camera, picker, encoder output). */
   outside: Map<string, Uint8Array>;
   free: number;
+  /**
+   * Like expo-file-system 58, `importFile` is a Promise that lands the file only after a delay (ms, real timer): a
+   * caller that does not await it sees the file missing. `failImports` = the next N imports reject (nothing lands).
+   */
+  delayMs: number;
+  failImports: number;
   /** Put a temp file outside the app; returns its uri. */
   temp(name: string, bytes?: Uint8Array): string;
 }
@@ -22,6 +30,8 @@ export function makeFakeFiles(initial: Record<string, Uint8Array> = {}): FakeFil
     files,
     outside,
     free: 10_000_000_000,
+    delayMs: 2,
+    failImports: 0,
     temp(name, bytes = new Uint8Array([1, 2, 3])) {
       const uri = `file:///cache/${name}`;
       outside.set(uri, bytes);
@@ -30,7 +40,12 @@ export function makeFakeFiles(initial: Record<string, Uint8Array> = {}): FakeFil
     exists: (p) => files.has(p),
     size: (p) => files.get(p)?.length ?? 0,
     list: (dir) => under(dir).sort(),
-    importFile(from, to) {
+    async importFile(from, to) {
+      await sleep(fs.delayMs);
+      if (fs.failImports > 0) {
+        fs.failImports--;
+        throw new Error('move failed (killed)');
+      }
       const b = outside.get(from);
       if (!b) throw new Error(`missing ${from}`);
       outside.delete(from);

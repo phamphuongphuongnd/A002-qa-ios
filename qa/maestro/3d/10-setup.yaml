@@ -1,0 +1,36 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-setup
+---
+# Sample data (6 results, 1 video, 1 design), then wait until My henna shows it.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://dev/sample?auto=1
+- tapOn:
+    text: "Open"
+    optional: true
+# Wait until the sample is fully loaded ("OK {…}", or "ERR …" = fail here with the message on screen) BEFORE My henna
+# mounts: results arriving one by one while it is open moved its list (run 48256790553: all 6 cells there, the
+# "6 results" header scrolled off — FlashList keeps the first visible item in place as newer rows land above it).
+- extendedWaitUntil:
+    visible:
+      text: "OK .*"
+      id: "sample-msg"
+    timeout: 120000
+- takeScreenshot: 00-sample
+# simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://my-henna
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "6 results"
+    timeout: 120000
+- takeScreenshot: 01-sample-loaded

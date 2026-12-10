@@ -14,8 +14,12 @@ export interface FileStore {
   size(path: string): number;
   /** Every file under `dir` (recursive) as relative paths; [] when missing. */
   list(dir: string): string[];
-  /** Moves a file the app made elsewhere (camera, picker, cache, timelapse encoder) into `path` (folders created). */
-  importFile(fromUri: string, path: string): void;
+  /**
+   * Moves a file the app made elsewhere (camera, picker, cache, timelapse encoder) into `path` (folders created).
+   * Resolves only once the file is completely in place — callers await it before writing the row that points at it
+   * (expo-file-system's `move()` is a Promise; not awaiting it lost frames / files, 2D 2026-12-09).
+   */
+  importFile(fromUri: string, path: string): Promise<void>;
   /** Missing is fine. */
   deleteFile(path: string): void;
   /** Missing is fine. */

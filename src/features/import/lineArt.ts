@@ -7,7 +7,7 @@
 import type { SkImage } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
 
-import { encodePng, loadImage, makeLineArt } from '@/lineart/lineart';
+import { loadImage, makeLineArt, saveLineArtPng } from '@/lineart/lineart';
 import { LINEART_MAX_LONG_SIDE, PREVIEW_LONG_SIDE } from '@/lineart/params';
 
 export interface LineArtOptions {
@@ -75,11 +75,7 @@ export async function toLineArt(uri: string, size: { width: number; height: numb
     maxLongSide: opts.preview ? PREVIEW_LONG_SIDE : LINEART_MAX_LONG_SIDE,
   });
   try {
-    // Own write (not saveLineArtPng): its lazy `import('expo-file-system')` fails to resolve in this dev bundle.
-    const file = new File(Paths.cache, `import-lines-${Date.now()}-${id}.png`);
-    file.create({ overwrite: true });
-    await file.write(encodePng(art));
-    const out = file.uri;
+    const out = await saveLineArtPng(art, new File(Paths.cache, `import-lines-${Date.now()}-${id}.png`).uri);
     if (opts.preview) {
       if (id > lastPreviewId) {
         remove(lastPreview);

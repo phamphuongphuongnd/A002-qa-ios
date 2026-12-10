@@ -108,13 +108,13 @@
   "Save to Photos" (hoặc bật Settings "Auto-save to Photos").
 
 ### 3.8 Timelapse
-- Bấm quay → mẫu tự khoá vị trí → mỗi **1 giây** chụp 1 khung (Settings: 0,5 / 1 / 2 s) → khi dừng ghép thành MP4 H.264
+- Bấm quay → mẫu tự khoá vị trí → mỗi **1 giây** chụp 1 khung (Settings: 0,5 / 1 / 2 s) — khung chụp nhanh nhất có thể (ảnh nhỏ cỡ video, không chụp ảnh đầy đủ) để nhịp 0,5 s chạy được cả trên máy yếu như A13; máy vẫn không kịp thì tự dùng nhịp nhanh nhất đạt được và ghi chú nhỏ "Capturing every 0.7 s on this phone" (Phương 9/12) → khi dừng ghép thành MP4 H.264
   **30 fps**, cạnh dài 1.280 px, **không tiếng** (không xin micro). 10 phút vẽ ≈ 20 giây video.
 - Đồng hồ đỏ "● 03:24" (thời gian thật). Tạm dừng / tiếp tục. Giới hạn **60 phút** thời gian quay → tự dừng, báo.
 - Khung có kèm mẫu đè hay không: Settings "Include design in timelapse" (mặc định **tắt**).
 - Trước khi quay kiểm bộ nhớ trống ≥ 300 MB; thiếu → hộp báo "Not enough storage" (không bắt đầu).
 - App ra nền / khoá máy khi đang quay → **tự tạm dừng**; quay lại → banner "Recording paused" + nút "Resume".
-- Dừng → màn chờ "Making your timelapse… 42 %" (không huỷ được nửa chừng trừ nút "Cancel" = bỏ cả video, hỏi lại) → S-09.
+- Dừng → màn chờ "Making your timelapse… 42 % · about 3 min left" (ước tính theo số khung; A13 ~0,14 s/khung) (không huỷ được nửa chừng trừ nút "Cancel" = bỏ cả video, hỏi lại) → S-09.
 - Ghép lỗi → "Couldn't make the video. Your frames are kept — try again." + nút "Try again" (khung tạm giữ tới khi thành công
   hoặc bỏ). Khung tạm của lần quay bị bỏ → xoá ngay; khung tạm mồ côi (app bị giết) → dọn khi mở app lần sau.
 

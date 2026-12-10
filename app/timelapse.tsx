@@ -1,6 +1,4 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { TimelapsePreviewScreen } from '@/features/trace/TimelapsePreviewScreen';
 
-/** S-09 Timelapse preview (product.md §5). */
-export default function TimelapseScreen() {
-  return <Placeholder id="S-09" name="Timelapse preview" />;
-}
+/** S-09 Timelapse preview (product.md §5). Route params: `video` (file:// MP4, temporary until saved), `design`. */
+export default TimelapsePreviewScreen;

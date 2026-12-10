@@ -1,0 +1,42 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-results-light
+---
+# S-08 Save result (sheet) with a sample photo, S-09 Timelapse preview with a recorded MP4 (prepare.sh copies them and
+# writes their file:// URIs in place of the __QA__ marker).
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://save-result?photo=__QA__%2Fphoto-light.jpg&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s08-a-light
+- tapOn:
+    id: "occasion-eid"
+    optional: true
+- tapOn:
+    id: "date-field"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: s08-b-calendar-light
+- tapOn:
+    text: "Today"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 3000
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://timelapse?video=__QA__%2Fvideo-light.mp4&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: s09-a-light

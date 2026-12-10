@@ -47,8 +47,8 @@ function setup(opts: { failFinish?: boolean; slowCapture?: boolean } = {}) {
     deleteFile: (f) => deleted.push(f),
     makeOutputPath: () => '/out/t.mp4',
     native: {
-      start: (dir) => {
-        calls.push(`start ${dir}`);
+      start: (dir, fps, longSide) => {
+        calls.push(`start ${dir} ${fps} ${longSide}`);
         nativeFrames.length = 0;
       },
       addFrame: (p) => nativeFrames.push(p),
@@ -107,6 +107,8 @@ describe('TimelapseRecorder', () => {
     expect(r.snapshot.elapsedMs).toBe(10_000);
     const done = await r.stop();
     expect(done.state).toBe('done');
+    // The native stream gets the same fps / size at start as finish() — frames are encoded while recording.
+    expect(s.calls[0]).toBe(`start /cache/frames/s1/ ${TIMELAPSE_FPS} ${VIDEO_LONG_EDGE}`);
     expect(s.calls).toContain(`finish /out/t.mp4 ${TIMELAPSE_FPS} ${VIDEO_LONG_EDGE}`);
     expect(done.result?.frames).toBe(10);
     // frames deleted after success

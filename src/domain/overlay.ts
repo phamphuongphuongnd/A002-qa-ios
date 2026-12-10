@@ -4,6 +4,8 @@
  *
  * Coordinates: `x, y` = the design's centre in dp of the viewing area; `scale` is relative to the FITTED size
  * (scale 1 = the design's width is 80 % of the view's width), clamped 0.2–5; `rotation` in degrees, kept in [0, 360).
+ * trace_state stores the centre as a FRACTION of the viewing area (centerToStored / centerFromStored), so a remembered
+ * position survives another screen size; scale is already relative to the view's width (the short edge, portrait).
  */
 import type { LineColor, OverlayMode, StrokeWidth } from './types';
 
@@ -104,6 +106,21 @@ export function fitTransform(view: Size, flipH = false): OverlayTransform {
 /** Keeps the centre inside the view (a state saved on a taller screen, or dragged off the edge). */
 export function clampCenter<T extends Pick<OverlayTransform, 'x' | 'y'>>(t: T, view: Size): T {
   return { ...t, x: clamp(Number.isFinite(t.x) ? t.x : view.width / 2, 0, view.width), y: clamp(Number.isFinite(t.y) ? t.y : view.height / 2, 0, view.height) };
+}
+
+/** Remembered centre → trace_state: fractions of the viewing area (0–1), not dp. */
+export function centerToStored(t: Pick<OverlayTransform, 'x' | 'y'>, view: Size): { x: number; y: number } {
+  return { x: view.width > 0 ? t.x / view.width : 0.5, y: view.height > 0 ? t.y / view.height : 0.5 };
+}
+
+/**
+ * trace_state → centre in dp of this view. Rows written before the change (and old backups) hold dp: a coordinate > 1
+ * can only be dp (fractions are 0–1 since the centre is kept inside the view), so those are read as they are.
+ */
+export function centerFromStored(s: Pick<OverlayTransform, 'x' | 'y'>, view: Size): { x: number; y: number } {
+  if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) return { x: view.width / 2, y: view.height / 2 };
+  if (s.x > 1 || s.y > 1) return { x: s.x, y: s.y };
+  return { x: s.x * view.width, y: s.y * view.height };
 }
 
 /** Running gesture values relative to its start (react-native-gesture-handler gives totals since the gesture began). */

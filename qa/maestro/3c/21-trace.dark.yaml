@@ -1,0 +1,63 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-trace-dark
+---
+# S-05 on a simulator (no camera): permission, Allow, "Camera is off", Lightbox (S-06): guide, step, grid, Bold, lock.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://trace?design=catalog:palm-lotus-01&mode=hand
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s05-a-dark
+- tapOn:
+    id: "perm-allow"
+    optional: true
+- tapOn:
+    text: "(Allow|OK)"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s05-b-nocamera-dark
+- tapOn:
+    id: "perm-lightbox"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s06-a-dark
+- tapOn:
+    id: "intro-ok"
+    optional: true
+- tapOn:
+    id: "step-next"
+    optional: true
+- tapOn:
+    id: "lightbox-grid"
+    optional: true
+- tapOn:
+    id: "weight-bold"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: s06-b-grid-bold-dark
+- tapOn:
+    id: "lightbox-lock"
+    optional: true
+- tapOn:
+    point: "50%,40%"
+- takeScreenshot: s06-c-locked-dark
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://lightbox?design=catalog:back-paisley-01
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s06-d-paisley-dark

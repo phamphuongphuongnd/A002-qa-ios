@@ -43,6 +43,11 @@ export interface AppSettings {
   lastBackupBytes: number | null;
   /** __DEV__ sample data loaded. */
   sampleLoaded: boolean;
+  /**
+   * Token of the last restore, written in the same transaction as the restored rows: after a crash mid-restore,
+   * the journal's token matching this one means the rows were committed (src/backup/recovery.ts).
+   */
+  restoreId: string | null;
 }
 
 export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
@@ -63,12 +68,13 @@ export const DEFAULT_SETTINGS: Readonly<AppSettings> = Object.freeze({
   lastBackupAt: null,
   lastBackupBytes: null,
   sampleLoaded: false,
+  restoreId: null,
 }) as AppSettings;
 
 export type SettingKey = keyof AppSettings;
 
 /** Settings tied to this phone: never written into a backup, and a restore keeps the phone's own. */
-export const DEVICE_LOCAL_SETTINGS: readonly SettingKey[] = ['onboarded', 'seenTips', 'lastBackupAt', 'lastBackupBytes', 'sampleLoaded'];
+export const DEVICE_LOCAL_SETTINGS: readonly SettingKey[] = ['onboarded', 'seenTips', 'lastBackupAt', 'lastBackupBytes', 'sampleLoaded', 'restoreId'];
 
 const bool = (v: unknown, d: boolean) => (typeof v === 'boolean' ? v : d);
 const oneOf = <T extends string>(v: unknown, list: readonly T[], d: T): T => ((list as readonly unknown[]).includes(v) ? (v as T) : d);
@@ -91,6 +97,7 @@ const NORMALIZE: { [K in SettingKey]: (v: unknown) => AppSettings[K] } = {
   lastBackupAt: (v) => (typeof v === 'string' && !Number.isNaN(new Date(v).getTime()) ? v : null),
   lastBackupBytes: (v) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null),
   sampleLoaded: (v) => bool(v, false),
+  restoreId: (v) => (typeof v === 'string' && v ? v : null),
 };
 
 /** All settings, defaults for keys never written or unreadable. */

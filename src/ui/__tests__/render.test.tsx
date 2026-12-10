@@ -150,7 +150,7 @@ describe('UI kit render', () => {
     const onFav = jest.fn();
     const root = await render(<PatternCard name="Lotus Palm Bloom" art={null} favorite={false} onToggleFavorite={onFav} onPress={() => {}} />);
     const heart = byLabel(root.container, 'Add to Favorites')[0]!;
-    press(heart);
+    await press(heart);
     expect(onFav).toHaveBeenCalled();
     const root2 = await render(<PatternCard name="Lotus Palm Bloom" art={null} favorite onToggleFavorite={onFav} />);
     expect(byLabel(root2.container, 'Remove from Favorites')).toHaveLength(1);
@@ -161,7 +161,7 @@ describe('UI kit render', () => {
     const root = await render(<ListRow title="Shutter sound" switchValue={false} onSwitch={onSwitch} />);
     const row = root.container.queryAll((n) => n.props.accessibilityRole === 'switch')[0]!;
     expect(row.props.accessibilityState).toMatchObject({ checked: false });
-    press(row);
+    await press(row);
     expect(onSwitch).toHaveBeenCalledWith(true);
   });
 
@@ -190,7 +190,7 @@ describe('UI kit render', () => {
     const buttons = root.container.queryAll((n) => n.props.accessibilityRole === 'button' && !!n.props.accessibilityLabel);
     expect(buttons.map((b) => b.props.accessibilityLabel)).toEqual(['Cancel', 'Delete']);
     expect(withBg(root.container, palettes.light.danger).length).toBeGreaterThan(0);
-    press(buttons[1]!);
+    await press(buttons[1]!);
     expect(onConfirm).toHaveBeenCalled();
   });
 

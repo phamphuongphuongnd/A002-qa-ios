@@ -21,9 +21,13 @@ export const isWrongPassword = (e: unknown) => {
   return code === 'wrong_password' || code === 'password_needed';
 };
 
-export const stepText = (s: BackupStep) => t(`settings:s14.step.${s}`);
+/** 'reading' = a restore before its first step (the file is being opened). */
+export const stepText = (s: BackupStep | 'reading') => t(`settings:s14.step.${s}`);
 
-/** Bar position for each step (the service reports steps, not bytes). */
-export const STEP_PROGRESS: Record<BackupStep, number> = { packing: 0.35, encrypting: 0.75, reading: 0.2, checking: 0.45, restoring: 0.8 };
+/** Bar position when no byte progress is known (restore's last step reports steps only). */
+export const STEP_PROGRESS: Record<BackupStep | 'reading', number> = { reading: 0.05, packing: 0.35, encrypting: 0.75, checking: 0.45, restoring: 0.9 };
+
+/** Byte progress → 0…1, or null when the total is unknown. */
+export const progressOf = (done: number, total: number): number | null => (total > 0 ? Math.min(1, Math.max(0, done / total)) : null);
 
 export const aboutText = (bytes: number) => t('settings:s14.about', { size: formatBytes(bytes) });

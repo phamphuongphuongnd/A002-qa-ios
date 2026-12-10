@@ -1,6 +1,4 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { LightboxScreen } from '@/features/trace/LightboxScreen';
 
-/** S-06 Lightbox (product.md §5). */
-export default function LightboxScreen() {
-  return <Placeholder id="S-06" name="Lightbox" />;
-}
+/** S-06 Lightbox (product.md §5). Route param: `design` (catalog:<id> | user:<id>). */
+export default LightboxScreen;

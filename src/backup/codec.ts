@@ -119,8 +119,13 @@ function splitDeflatedText(packed: Uint8Array): DeflatedText {
   return { crc: u32(packed, 0), size: u32(packed, 4), data: packed.subarray(8) };
 }
 
-/** true when every native function gives the known answers (and its DEFLATE inflates back with fflate). */
-export async function nativeCodecMatches(n: NativeCodec): Promise<boolean> {
+/**
+ * null when every native function gives the known answers (and its DEFLATE inflates back with fflate), else the
+ * first step that didn't ("aesGcmSeal", "throw:crc32: …"): logged in development builds (./index.ts) so a build
+ * that silently runs the slow JS path shows why.
+ */
+export async function nativeCodecProblem(n: NativeCodec): Promise<string | null> {
+  let step = 'setup';
   try {
     const v = SELF_CHECK;
     const textBytes = utf8ToBytes(v.text);
@@ -132,33 +137,56 @@ export async function nativeCodecMatches(n: NativeCodec): Promise<boolean> {
       Uint8Array,
       Uint8Array,
     ];
-    if ((await n.crc32(textBytes)) !== v.textCrc) return false;
-    if ((await n.sha256Hex(textBytes)).toLowerCase() !== v.textSha256) return false;
-    if ((await n.inflateRawText(hexToBytes(v.deflated), v.textSize)) !== v.text) return false;
-    if (!eqBytes(await n.inflateRaw(hexToBytes(v.deflated), v.textSize), textBytes)) return false;
+    step = 'crc32';
+    if ((await n.crc32(textBytes)) !== v.textCrc) return step;
+    step = 'sha256Hex';
+    if ((await n.sha256Hex(textBytes)).toLowerCase() !== v.textSha256) return step;
+    step = 'inflateRawText';
+    if ((await n.inflateRawText(hexToBytes(v.deflated), v.textSize)) !== v.text) return step;
+    step = 'inflateRaw';
+    if (!eqBytes(await n.inflateRaw(hexToBytes(v.deflated), v.textSize), textBytes)) return step;
+    step = 'deflateRawText';
     const packed = splitDeflatedText(await n.deflateRawText(v.text, 6));
-    if (packed.crc !== v.textCrc || packed.size !== v.textSize) return false;
-    if (!eqBytes(inflateSync(packed.data), textBytes)) return false;
-    if (!eqBytes(inflateSync(await n.deflateRaw(textBytes, 6)), textBytes)) return false;
-    if (!eqBytes(inflateSync(await n.deflateRaw(new Uint8Array(0), 6)), new Uint8Array(0))) return false;
-    if (!eqBytes(await n.aesGcmSeal(key, nonce, aad, plain), sealed)) return false;
-    if (!eqBytes(await n.aesGcmOpen(key, nonce, aad, sealed), plain)) return false;
+    if (packed.crc !== v.textCrc || packed.size !== v.textSize) return step;
+    if (!eqBytes(inflateSync(packed.data), textBytes)) return step;
+    step = 'deflateRaw';
+    if (!eqBytes(inflateSync(await n.deflateRaw(textBytes, 6)), textBytes)) return step;
+    step = 'deflateRaw(empty)';
+    if (!eqBytes(inflateSync(await n.deflateRaw(new Uint8Array(0), 6)), new Uint8Array(0))) return step;
+    step = 'aesGcmSeal';
+    if (!eqBytes(await n.aesGcmSeal(key, nonce, aad, plain), sealed)) return step;
+    step = 'aesGcmOpen';
+    if (!eqBytes(await n.aesGcmOpen(key, nonce, aad, sealed), plain)) return step;
+    step = 'aesGcmOpen(damaged)';
     const damaged = sealed.slice();
     damaged[0]! ^= 1;
-    if ((await n.aesGcmOpen(key, nonce, aad, damaged)) !== null) return false;
-    return true;
-  } catch {
-    return false;
+    if ((await n.aesGcmOpen(key, nonce, aad, damaged)) !== null) return step;
+    return null;
+  } catch (e) {
+    return `throw:${step}: ${e instanceof Error ? e.message : String(e)}`;
   }
 }
+
+/** true when every native function gives the known answers (and its DEFLATE inflates back with fflate). */
+export async function nativeCodecMatches(n: NativeCodec): Promise<boolean> {
+  return (await nativeCodecProblem(n)) === null;
+}
+
+/** Which byte path a run uses: 'native', or 'js' with why ('no module' = Jest, web, a build without the module). */
+export type EngineStatus = { engine: 'native' } | { engine: 'js'; why: string };
 
 /**
  * The codec to use: native once it passed the self-check (run once, on first use), else JS. A native call that
  * fails later is retried in JS.
  */
-export function makeCodec(native: NativeCodec | null | undefined): Codec & { usesNative: () => Promise<boolean> } {
-  let checked: Promise<boolean> | null = null;
-  const usesNative = () => (checked ??= native ? nativeCodecMatches(native) : Promise.resolve(false));
+export function makeCodec(native: NativeCodec | null | undefined): Codec & { usesNative: () => Promise<boolean>; status: () => Promise<EngineStatus> } {
+  let problem: Promise<string | null> | null = null;
+  const check = () => (problem ??= native ? nativeCodecProblem(native) : Promise.resolve('no module'));
+  const usesNative = async () => (await check()) === null;
+  const status = async (): Promise<EngineStatus> => {
+    const why = await check();
+    return why === null ? { engine: 'native' } : { engine: 'js', why };
+  };
   const pick =
     <A extends unknown[], R>(nat: (n: NativeCodec, ...a: A) => Promise<R>, js: (...a: A) => R | Promise<R>) =>
     async (...a: A): Promise<R> => {
@@ -175,6 +203,7 @@ export function makeCodec(native: NativeCodec | null | undefined): Codec & { use
   const own = (d: Uint8Array) => (d.byteOffset === 0 && d.byteLength === d.buffer.byteLength ? d : d.slice());
   return {
     usesNative,
+    status,
     crc32: pick((n, d: Uint8Array) => n.crc32(own(d)), jsCodec.crc32),
     deflate: pick((n, d: Uint8Array, level: number) => n.deflateRaw(own(d), level), jsCodec.deflate),
     deflateText: pick(async (n, text: string, level: number) => splitDeflatedText(await n.deflateRawText(text, level)), jsCodec.deflateText),
@@ -203,3 +232,9 @@ export function resetCodec(): void {
 }
 
 export const codec = (): Codec => current;
+
+/** The installed codec's path (runs its self-check once if it hasn't run yet). */
+export function codecStatus(): Promise<EngineStatus> {
+  const own = (current as Partial<{ status: () => Promise<EngineStatus> }>).status;
+  return own ? own() : Promise.resolve({ engine: 'js', why: current === jsCodec ? 'not installed' : 'custom codec' });
+}

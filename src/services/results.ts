@@ -21,7 +21,10 @@ export interface SaveResultInput extends ResultDraft {
 
 export type SaveResultOutcome = { ok: true; id: number } | { ok: false; errors: ResultFieldError[] };
 
-/** "Save": file + thumb into results/, then the row. Toast "Saved to My henna" is the screen's. */
+/**
+ * "Save": file + thumb into results/ (each move awaited), then the row — never a row pointing at a file still being
+ * written. Any failure removes what was moved and writes no row. Toast "Saved to My henna" is the screen's.
+ */
 export async function saveResult(deps: AppDeps, input: SaveResultInput): Promise<SaveResultOutcome> {
   const at = deps.clock.now();
   const errors = validateResult(input, localDate(at));
@@ -29,11 +32,11 @@ export async function saveResult(deps: AppDeps, input: SaveResultInput): Promise
   const d = cleanDraft(input);
   const path = resultPath(at, deps.token(), input.kind);
   const thumb = thumbPathFor(path);
-  deps.files.importFile(input.fileUri, path);
   let thumbPath: string | null = null;
   try {
+    await deps.files.importFile(input.fileUri, path);
     if (input.thumbUri) {
-      deps.files.importFile(input.thumbUri, thumb);
+      await deps.files.importFile(input.thumbUri, thumb);
       thumbPath = thumb;
     } else if (input.kind === 'photo' && (await deps.images.makeThumb(path, thumb, THUMB_EDGE).catch(() => false))) {
       thumbPath = thumb;

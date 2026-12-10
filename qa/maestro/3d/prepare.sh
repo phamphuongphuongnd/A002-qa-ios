@@ -1,0 +1,6 @@
+# QA-3D: the product.md §8 sample pictures (qa/ios-sample) + a recorded MP4 into the app's Caches/qa (dev/sample?auto=1 loads them).
+set -e
+mkdir -p "$DATA/Library/Caches/qa"
+cp qa/ios-sample/* "$DATA/Library/Caches/qa/"
+bash qa/record-clip.sh "$UDID" "$DATA/Library/Caches/qa/r2.mp4"
+ls -la "$DATA/Library/Caches/qa"

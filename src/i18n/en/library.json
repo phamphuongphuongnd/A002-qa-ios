@@ -1,10 +1,225 @@
 {
-  "s01": { "title": "Welcome" },
-  "s02": { "title": "Henna Trace" },
-  "s02a": { "title": "Collection" },
-  "s03": { "title": "Filters" },
-  "s04": { "title": "Design" },
-  "s10": { "title": "Favorites" },
-  "s15": { "title": "How to trace" },
-  "s16": { "title": "Henna safety tips" }
+  "labels": {
+    "placement": {
+      "palm": "Palm",
+      "back_of_hand": "Back of hand",
+      "finger": "Finger",
+      "wrist": "Wrist",
+      "foot": "Foot"
+    },
+    "difficulty": {
+      "easy": "Easy",
+      "medium": "Medium",
+      "hard": "Hard"
+    },
+    "style": {
+      "arabic": "Arabic",
+      "indian": "Indian",
+      "pakistani": "Pakistani",
+      "moroccan": "Moroccan",
+      "minimal": "Minimal"
+    },
+    "occasion": {
+      "wedding": "Wedding",
+      "eid": "Eid",
+      "diwali": "Diwali",
+      "karva_chauth": "Karva Chauth",
+      "everyday": "Everyday"
+    },
+    "event": {
+      "eid_al_fitr": "Eid al-Fitr",
+      "eid_al_adha": "Eid al-Adha",
+      "karva_chauth": "Karva Chauth",
+      "diwali": "Diwali"
+    },
+    "minutes": "~{{count}} min",
+    "steps_one": "{{count}} step",
+    "steps_other": "{{count}} steps",
+    "meta": "{{placement}} · {{difficulty}} · {{minutes}}"
+  },
+  "toast": {
+    "favoriteAdded": "Added to Favorites",
+    "favoriteRemoved": "Removed from Favorites"
+  },
+  "s01": {
+    "title": "Welcome",
+    "skip": "Skip",
+    "next": "Next",
+    "start": "Start browsing designs",
+    "page": "Page {{n}} of 3",
+    "p1": {
+      "title": "Trace henna like a pro",
+      "body": "Pick a design. Prop your phone. Follow the lines.",
+      "art": "A phone on a glass above a hand with a henna design"
+    },
+    "p2": {
+      "title": "Set up in 10 seconds",
+      "stand": "Stand your phone on a glass or stand",
+      "standSub": "About 25–35 cm above your hand",
+      "light": "Good light, no glare",
+      "lightSub": "Daylight from the side works best",
+      "lock": "Lock the screen so nothing moves",
+      "lockSub": "Hold the lock for 2 s to unlock",
+      "camera": "We'll ask for the camera when you start tracing."
+    },
+    "p3": {
+      "title": "Natural henna only",
+      "natural": "Use natural henna — it stains orange-brown.",
+      "black": "Avoid “black henna”. It may contain PPD, which can cause serious reactions.",
+      "patch": "Patch test a small dot and wait 24–48 hours.",
+      "more": "More safety tips"
+    }
+  },
+  "s02": {
+    "title": "Henna Trace",
+    "search": "Search designs (lotus, paisley…)",
+    "searchLabel": "Search designs",
+    "clearSearch": "Clear search",
+    "filters": "Filters",
+    "all": "All",
+    "comingUp": "Coming up",
+    "inSeason": "Now in season",
+    "collection": "Collection",
+    "weddingSeason": "Wedding season is here",
+    "eventToday": "{{event}} · today",
+    "eventIn_one": "{{event}} · in {{count}} day",
+    "eventIn_other": "{{event}} · in {{count}} days",
+    "seeDesigns_one": "See {{count}} design",
+    "seeDesigns_other": "See {{count}} designs",
+    "ownTitle": "Trace your own image",
+    "ownBody": "Turn a photo or drawing into lines",
+    "collections": "Collections",
+    "allDesigns": "All designs · {{count}}",
+    "designs_one": "{{count}} design",
+    "designs_other": "{{count}} designs",
+    "clearAll": "Clear all",
+    "sortBy": "Sort: {{sort}}",
+    "emptyTitle": "No designs match",
+    "emptyBody": "Try fewer filters or a different word."
+  },
+  "sort": {
+    "featured": "Featured",
+    "easiest": "Easiest first",
+    "quickest": "Quickest"
+  },
+  "s02a": {
+    "title": "Collection",
+    "notFound": "This collection doesn't exist",
+    "desc": {
+      "wedding": "Bold, full-hand bridal designs for the big day",
+      "eid": "Graceful vines and crescents for Eid",
+      "diwali": "Diyas, lotus and rangoli-style designs for Diwali",
+      "karva_chauth": "Delicate designs for Karva Chauth evening"
+    }
+  },
+  "s03": {
+    "title": "Filters",
+    "placement": "Placement",
+    "difficulty": "Difficulty",
+    "style": "Style",
+    "occasion": "Occasion",
+    "clearAll": "Clear all",
+    "show_one": "Show {{count}} design",
+    "show_other": "Show {{count}} designs"
+  },
+  "s04": {
+    "title": "Design",
+    "notFound": "This design isn't available",
+    "notFoundBody": "It may have been removed. Pick another one from the Library.",
+    "backToLibrary": "Back to Library",
+    "steps": "Steps",
+    "stepOf": "Step {{n}} of {{total}} · {{name}}",
+    "showAllSteps": "Show the whole design",
+    "prevStep": "Previous step",
+    "nextStep": "Next step",
+    "traceHand": "Trace on hand",
+    "tracePaper": "Practice on paper",
+    "lightbox": "Lightbox (no camera)",
+    "drawingOn": "Drawing on",
+    "drawingOnSub": "Flips the design for your left hand",
+    "rightHand": "Right hand",
+    "leftHand": "Left hand",
+    "tipsTitle": "Tips for this design",
+    "tips": {
+      "easy": {
+        "1": "Start with the outline, then fill the petals.",
+        "2": "Keep the cone moving — short, steady strokes.",
+        "3": "Add dots last so you don’t smudge them."
+      },
+      "medium": {
+        "1": "Trace one step at a time — use Steps to see the order.",
+        "2": "Turn your hand, not the cone, on long curves.",
+        "3": "Let each part dry a minute before you rest your hand near it."
+      },
+      "hard": {
+        "1": "Practise on paper first — it takes a while.",
+        "2": "Pin the design and lock the screen so nothing moves.",
+        "3": "Take breaks between steps; fill the fine lattice last."
+      }
+    },
+    "results": "Your results ({{count}})",
+    "resultPhoto": "Result photo",
+    "resultVideo": "Timelapse, {{duration}}",
+    "credit": "Design: {{source}} · ",
+    "licence": "Free for personal henna",
+    "back": "Back"
+  },
+  "s04b": {
+    "imported": "Imported {{date}}",
+    "more": "More options",
+    "rename": "Rename",
+    "delete": "Delete",
+    "tracePaper": "Trace on paper"
+  },
+  "rename": {
+    "title": "Rename design",
+    "label": "Name",
+    "save": "Save",
+    "errorEmpty": "Enter a name",
+    "errorTooLong": "Use 40 characters or fewer"
+  },
+  "deleteDesign": {
+    "title": "Delete “{{name}}”?",
+    "body": "Results traced with it keep their photos and show “Deleted design”.",
+    "confirm": "Delete",
+    "done": "Design deleted"
+  },
+  "s10": {
+    "title": "Favorites",
+    "segFavorites": "Favorites",
+    "segDesigns": "My designs",
+    "emptyFavTitle": "No favorites yet",
+    "emptyFavBody": "Tap ♡ on any design to keep it here.",
+    "browse": "Browse designs",
+    "emptyMineTitle": "Trace any picture",
+    "emptyMineBody": "Import a photo or drawing and turn it into lines.",
+    "import": "Import image",
+    "designMore": "More options for {{name}}"
+  },
+  "s15": {
+    "title": "How to trace",
+    "prop": "Prop your phone",
+    "propBody": "On a glass, a stack of books or a stand — 25–35 cm up, parallel to your hand.",
+    "light": "Light it well",
+    "lightBody": "Daylight from the side. Avoid glare on the screen.",
+    "align": "Line up the design",
+    "alignBody": "Pinch to resize, twist to rotate, then pin it.",
+    "lock": "Lock the screen",
+    "lockBody": "Nothing moves until you hold the lock for 2 s.",
+    "flip": "Other hand?",
+    "flipBody": "Choose Left hand to flip the design.",
+    "paper": "Paper first, skin later",
+    "paperBody": "Practise on paper before tracing on skin.",
+    "replay": "Replay onboarding"
+  },
+  "s16": {
+    "title": "Henna safety tips",
+    "natural": "Use natural henna. It stains orange to brown.",
+    "black": "Avoid “black henna” — it may contain PPD, which can cause severe allergic reactions.",
+    "patch": "Patch test: a small dot on your skin, then wait 24–48 hours.",
+    "skin": "Don’t apply on cuts, scratches or irritated skin.",
+    "children": "Children: ask an adult first.",
+    "reaction": "Any reaction? Wash it off and see a doctor.",
+    "disclaimer": "This is general information, not medical advice."
+  }
 }
