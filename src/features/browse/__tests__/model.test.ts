@@ -1,13 +1,14 @@
 /**
  * Browse selectors + labels (product.md §3.2, §3.3, §5 S-02 / S-02a / S-04 / S-10, §8 numbers).
  */
+import { notFoundTarget } from '../notFound';
 import { parse } from 'react-native-svg';
 
 import { CATALOG } from '@/catalog';
 import { EMPTY_FILTER, type LibraryFilter } from '@/domain/catalogQuery';
 
 import { chipLabel, comingUpTexts, formatDay, isUrgent, metaLine, styleOccasionLine } from '../labels';
-import { activeChips, collectionItems, favoriteItems, libraryModel, OCCASION_ART, occasionCard, parseDetailId } from '../model';
+import { activeChips, collectionItems, favoriteItems, libraryModel, OCCASION_ART, occasionCard, onboardingBack, parseDetailId } from '../model';
 import { leafRingArt, onboardingPhoneArt } from '../illustrations';
 
 const f = (p: Partial<LibraryFilter>): LibraryFilter => ({ ...EMPTY_FILTER, ...p });
@@ -122,5 +123,28 @@ describe('illustrations', () => {
   it('parse as SVG', () => {
     expect(parse(onboardingPhoneArt('#7A3B12', '#FFFFFF'))).not.toBeNull();
     expect(parse(leafRingArt('#5E6B3A'))).not.toBeNull();
+  });
+});
+
+describe('notFoundTarget (unknown deep links)', () => {
+  it('maps known names to their tab and everything else to Library', () => {
+    expect(notFoundTarget('/library', true)).toBe('/');
+    expect(notFoundTarget('/Library/', true)).toBe('/');
+    expect(notFoundTarget('/my-designs', true)).toBe('/favorites?segment=designs');
+    expect(notFoundTarget('/myhenna', true)).toBe('/my-henna');
+    expect(notFoundTarget('/nope/deeper?x=1', true)).toBe('/');
+    expect(notFoundTarget('', true)).toBe('/');
+    expect(notFoundTarget('/library', false)).toBe('/onboarding');
+    expect(notFoundTarget('/my-designs', false)).toBe('/onboarding');
+  });
+});
+
+describe('onboardingBack (Android Back on S-01)', () => {
+  it('pages back, then closes the app on the first open; a replay returns to S-15', () => {
+    expect(onboardingBack(2, true)).toBe('previous');
+    expect(onboardingBack(1, true)).toBe('previous');
+    expect(onboardingBack(0, true)).toBe('exit');
+    expect(onboardingBack(1, false)).toBe('previous');
+    expect(onboardingBack(0, false)).toBe('stack');
   });
 });

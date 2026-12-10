@@ -3,6 +3,7 @@
  * The cropped JPEG is ≤ 2,048 px (normalize + crop), so it is decoded once and kept while the sliders move; every
  * preview is a fresh 720 px PNG in the cache (the previous one is deleted), the saved design a ≤ 2,048 px PNG.
  * "Keep photo" returns the cropped JPEG itself (mode 'photo').
+ * "Save" keeps the preview and draws the full-size file later (drawFullDesign, through services/designJobs.ts).
  */
 import type { SkImage } from '@shopify/react-native-skia';
 import { File, Paths } from 'expo-file-system';
@@ -63,6 +64,29 @@ export function forgetLineArtSource(): void {
   source = null;
   remove(lastPreview);
   lastPreview = null;
+}
+
+/** Lets a tap / a frame through between two long steps on the JS thread. */
+const breathe = () => new Promise<void>((r) => setTimeout(r, 0));
+
+/**
+ * services/designJobs `DrawDesign`: the saved design's full-size lines (≤ 2,048 px PNG in the cache) from its crop,
+ * decoded on its own (S-07 may be gone and its decoded crop freed).
+ */
+export async function drawFullDesign(sourceUri: string, opts: { detail: number; inverted: boolean }): Promise<string> {
+  const src = await loadImage(sourceUri);
+  try {
+    await breathe();
+    const art = makeLineArt(src, { detail: opts.detail, invert: opts.inverted, maxLongSide: LINEART_MAX_LONG_SIDE });
+    try {
+      await breathe();
+      return await saveLineArtPng(art, new File(Paths.cache, `design-full-${Date.now()}-${++n}.png`).uri);
+    } finally {
+      art.dispose();
+    }
+  } finally {
+    src.dispose();
+  }
 }
 
 export async function toLineArt(uri: string, size: { width: number; height: number }, opts: LineArtOptions): Promise<LineArtResult> {

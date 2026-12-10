@@ -1,4 +1,4 @@
-import { classifyCameraError, isBenignCameraError, isTorchError, TORCH_ERROR_WINDOW_MS } from '../errors';
+import { classifyCameraError, isBenignCameraError, isTorchError, isTorchNotApplied, retryDelayMs, RETRY_MAX_MS } from '../errors';
 import { fitLongSide, jpegQuality100 } from '../size';
 import { neutralZoomFor, nextZoomPreset, zoomPresets } from '../zoom';
 
@@ -71,17 +71,25 @@ it('zoom/torch set before the session runs is not an error', () => {
   expect(isBenignCameraError('Camera is in use')).toBe(false);
 });
 
-describe('torch errors (A13 power saving: the flash refuses, the camera keeps running)', () => {
-  test('a torch / flash message is a torch error whenever it comes', () => {
-    expect(isTorchError('No flash unit', null)).toBe(true);
-    expect(isTorchError('Torch is not available', 60_000)).toBe(true);
+describe('torch errors (only the torch command itself; A13 10/12 "the torch never turns on")', () => {
+  test('a torch / flash message is a torch error', () => {
+    expect(isTorchError('No flash unit')).toBe(true);
+    expect(isTorchError('Torch is not available')).toBe(true);
   });
-  test('any error right after switching the torch on is the torch', () => {
-    expect(isTorchError('Encountered an unknown error', 80)).toBe(true);
-    expect(isTorchError('Encountered an unknown error', TORCH_ERROR_WINDOW_MS)).toBe(true);
+  test('any other error is not, however soon after switching the torch', () => {
+    expect(isTorchError('Encountered an unknown error')).toBe(false);
+    expect(isTorchError('Camera device is already in use!')).toBe(false);
   });
-  test('later or unrelated errors stay camera errors', () => {
-    expect(isTorchError('Camera device is already in use!', TORCH_ERROR_WINDOW_MS + 1)).toBe(false);
-    expect(isTorchError('Encountered a fatal Camera error!', null)).toBe(false);
+  test('a torch command dropped while the session is not running is not a failure', () => {
+    expect(isTorchNotApplied('androidx.camera.core.CameraControl$OperationCanceledException: Camera is not active.')).toBe(true);
+    expect(isTorchNotApplied('Cancelled by another enableTorch()')).toBe(true);
+    expect(isTorchNotApplied('Torch is not available')).toBe(false);
+  });
+});
+
+describe('camera busy back-off (no CameraX retry storm)', () => {
+  test('1 s, 2 s, 4 s … capped at 30 s', () => {
+    expect([0, 1, 2, 3, 4, 5, 6, 20].map(retryDelayMs)).toEqual([1000, 2000, 4000, 8000, 16000, RETRY_MAX_MS, RETRY_MAX_MS, RETRY_MAX_MS]);
+    expect(retryDelayMs(-1)).toBe(1000);
   });
 });

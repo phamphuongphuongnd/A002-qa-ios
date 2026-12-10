@@ -38,12 +38,20 @@ export function estimateEncodeMs(frames: number, msPerFrame: number): number {
 }
 
 /**
- * Time left while encoding. Once the progress has moved (≥ 5 % and ≥ 1 s in) the measured rate wins; before that
- * the frame count × msPerFrame.
+ * Time left while encoding. `startProgress` = progress when the encode began (a video encoded while recording starts
+ * near 100 %: only the frames still queued are left). Once the progress has moved (≥ 5 % of the total and ≥ 1 s in)
+ * the measured rate wins; before that the frames left × msPerFrame.
  */
-export function encodeRemainingMs(o: { frames: number; progress: number; elapsedMs: number; msPerFrame: number }): number {
+export function encodeRemainingMs(o: {
+  frames: number;
+  progress: number;
+  elapsedMs: number;
+  msPerFrame: number;
+  startProgress?: number;
+}): number {
   const p = Math.min(1, Math.max(0, o.progress));
+  const p0 = Math.min(p, Math.max(0, o.startProgress ?? 0));
   if (p >= 1) return 0;
-  if (p >= 0.05 && o.elapsedMs >= 1000) return Math.round((o.elapsedMs * (1 - p)) / p);
-  return Math.max(0, estimateEncodeMs(o.frames, o.msPerFrame) - o.elapsedMs);
+  if (p - p0 >= 0.05 && o.elapsedMs >= 1000) return Math.round((o.elapsedMs * (1 - p)) / (p - p0));
+  return Math.max(0, estimateEncodeMs(o.frames * (1 - p0), o.msPerFrame) - o.elapsedMs);
 }

@@ -27,6 +27,7 @@ import { CatalogArt, UserDesignArt } from './DesignArt';
 import { draftOf, EditResultModal } from './EditResultModal';
 import { dayLabel, drawnOnLabel, occasionLabel } from './labels';
 import { openAppSettings, saveToPhotos } from './photosNative';
+import { logSinceTap } from './openTiming';
 import { ResultVideo } from './ResultVideo';
 import { ZoomableImage } from './ZoomableImage';
 
@@ -40,6 +41,7 @@ export function ResultDetailScreen({ id }: { id: number | null }) {
   const width = Math.min(winW, COLUMN_MAX);
   const mediaH = Math.round(Math.min(width * 0.75, winH * 0.42)); // mockup: 270 dp on a 360 dp phone
 
+  logSinceTap('screen rendered');
   const startIndex = Math.max(0, list.findIndex((r) => r.id === id));
   // The result on screen, by id: an Edit that changes its date re-sorts the list, the page must follow it.
   const [shownId, setShownId] = useState(id);
@@ -211,7 +213,9 @@ function Media({ r, active, width, height, onZoomedChange }: { r: ResultRow; act
     const thumb = r.thumbPath ? expoFileStore.uri(r.thumbPath) : null;
     return <View style={{ width, height }}>{thumb ? <Image source={{ uri: thumb }} style={StyleSheet.absoluteFill} contentFit="contain" /> : null}</View>;
   }
-  return <ZoomableImage uri={uri} width={width} height={height} onZoomedChange={onZoomedChange} accessibilityLabel={`${t('results:s11.photo')}, ${dayLabel(r.date)}. ${t('results:s12.zoomHint')}`} />;
+  const thumb = r.thumbPath ? expoFileStore.uri(r.thumbPath) : null;
+  const painted = active ? (which: 'thumb' | 'photo') => logSinceTap(`${which} painted`) : undefined;
+  return <ZoomableImage uri={uri} thumbUri={thumb} onPainted={painted} width={width} height={height} onZoomedChange={onZoomedChange} accessibilityLabel={`${t('results:s11.photo')}, ${dayLabel(r.date)}. ${t('results:s12.zoomHint')}`} />;
 }
 
 /** Mockup `ht-dots`: at most 5 dots, the current one long. */

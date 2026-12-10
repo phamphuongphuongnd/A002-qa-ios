@@ -31,7 +31,16 @@ export { TIMELAPSE_FPS, VIDEO_LONG_EDGE, type TimelapseInterval };
 export type TimelapseState = 'idle' | 'recording' | 'paused' | 'finishing' | 'failed' | 'done';
 export type PauseReason = 'user' | 'background';
 
-export type EncodeResult = { path: string; durationMs: number; frames: number; width: number; height: number; skipped: number };
+export type EncodeResult = {
+  path: string;
+  durationMs: number;
+  frames: number;
+  width: number;
+  height: number;
+  skipped: number;
+  /** The video was encoded while recording (Stop only closed it). */
+  streamed?: boolean;
+};
 
 export type Snapshot = {
   state: TimelapseState;
@@ -67,7 +76,8 @@ export type RecorderDeps = {
   deleteDir(dir: string): void;
   deleteFile(path: string): void;
   native: {
-    start(dir: string): void;
+    /** fps + longSide: encode each frame while recording (finish() then only closes the file). */
+    start(dir: string, fps: number, longSide: number): void;
     addFrame(path: string): number;
     finish(outPath: string, fps: number, longSide: number): Promise<EncodeResult>;
     encode(paths: string[], outPath: string, fps: number, longSide: number): Promise<EncodeResult>;
@@ -79,6 +89,9 @@ export type RecorderDeps = {
   /** Encode speed to assume before one was measured (pace.ts DEFAULT_ENCODE_MS_PER_FRAME[platform]). */
   encodeMsPerFrame?: number;
 };
+
+/** A progress event this soon after Stop is the stream's starting point (frames already encoded while recording). */
+const START_PROGRESS_WINDOW_MS = 300;
 
 /** Encode speed measured on this phone by the last successful encode (ms per frame), shared by recorders. */
 let measuredEncodeMsPerFrame: number | null = null;
@@ -103,6 +116,8 @@ export class TimelapseRecorder {
   private captureAvg: number | null = null;
   private captureSamples = 0;
   private encodeStartedAt: number | null = null;
+  /** First progress reported by this encode (≈ 1 when the frames were encoded while recording). */
+  private encodeStartProgress: number | null = null;
 
   constructor(deps: RecorderDeps, interval: TimelapseInterval = DEFAULT_INTERVAL_MS) {
     this.deps = deps;
@@ -153,7 +168,8 @@ export class TimelapseRecorder {
   start(): void {
     if (this.snap.state !== 'idle' && this.snap.state !== 'done') throw new Error(`cannot start while ${this.snap.state}`);
     this.dir = this.deps.makeSessionDir();
-    this.deps.native.start(this.dir);
+    // Frames are encoded as they come (native stream) — Stop only closes the video.
+    this.deps.native.start(this.dir, TIMELAPSE_FPS, VIDEO_LONG_EDGE);
     this.framePaths = [];
     this.nextIndex = 0;
     this.cancelled = false;
@@ -229,7 +245,13 @@ export class TimelapseRecorder {
   /** Encode progress from the native event. */
   onProgress(p: number): void {
     if (this.snap.state !== 'finishing') return;
-    this.snap = { ...this.snap, progress: Math.min(1, Math.max(0, p)) };
+    const v = Math.min(1, Math.max(0, p));
+    // The native stream reports its catch-up point at once; a later first event is ordinary progress.
+    if (this.encodeStartProgress == null) {
+      const atStart = this.encodeStartedAt != null && this.deps.now() - this.encodeStartedAt < START_PROGRESS_WINDOW_MS;
+      this.encodeStartProgress = atStart ? v : 0;
+    }
+    this.snap = { ...this.snap, progress: v };
     this.emit();
   }
 
@@ -241,6 +263,7 @@ export class TimelapseRecorder {
     }
     this.snap = { ...this.snap, state: 'finishing', progress: 0, error: null };
     this.encodeStartedAt = this.deps.now();
+    this.encodeStartProgress = null;
     this.emit();
     const out = this.deps.makeOutputPath();
     const frames = this.framePaths.length;
@@ -250,7 +273,10 @@ export class TimelapseRecorder {
         ? await this.deps.native.encode([...this.framePaths], out, TIMELAPSE_FPS, VIDEO_LONG_EDGE)
         : await this.deps.native.finish(out, TIMELAPSE_FPS, VIDEO_LONG_EDGE);
       if (this.cancelled) return this.snapshot;
-      if (frames > 0 && this.encodeStartedAt != null) measuredEncodeMsPerFrame = (this.deps.now() - this.encodeStartedAt) / frames;
+      // Only a full encode measures the speed (a streamed finish takes ~1 s whatever the length).
+      if (!result.streamed && frames > 0 && this.encodeStartedAt != null) {
+        measuredEncodeMsPerFrame = (this.deps.now() - this.encodeStartedAt) / frames;
+      }
       this.encodeStartedAt = null;
       // Success: temporary frames go now (§3.8).
       if (this.dir) this.deps.deleteDir(this.dir);
@@ -300,6 +326,7 @@ export class TimelapseRecorder {
       progress: this.snap.progress,
       elapsedMs: this.deps.now() - this.encodeStartedAt,
       msPerFrame: this.msPerFrame(),
+      startProgress: this.encodeStartProgress ?? 0,
     });
   }
 

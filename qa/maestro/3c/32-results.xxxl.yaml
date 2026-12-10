@@ -6,7 +6,10 @@ name: 3c-results-xxxl
 - launchApp
 - waitForAnimationToEnd:
     timeout: 20000
-- openLink: hennatrace://save-result?photo=__QA__%2Fphoto-xxxl.jpg&design=catalog:palm-lotus-01
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://save-result?photo=__QA__%2Fphoto-xxxl.jpg&design=catalog:palm-lotus-01
 - tapOn:
     text: "Open"
     optional: true
@@ -22,13 +25,17 @@ name: 3c-results-xxxl
 - waitForAnimationToEnd:
     timeout: 3000
 - takeScreenshot: s08-b-calendar-xxxl
-# pick a day (closes the in-app calendar; ids are day-YYYY-MM-DD, the first one is the 1st of this month)
+# Close the in-app calendar by picking a day (it has no "Today" button: the open calendar hid Save — dev run
+# 48475720535 40-save). Ids are day-YYYY-MM-DD; the first one is the 1st of this month.
 - tapOn:
     id: "day-.*"
     optional: true
 - waitForAnimationToEnd:
     timeout: 3000
-- openLink: hennatrace://timelapse?video=__QA__%2Fvideo-xxxl.mp4&design=catalog:palm-lotus-01
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://timelapse?video=__QA__%2Fvideo-xxxl.mp4&design=catalog:palm-lotus-01
 - tapOn:
     text: "Open"
     optional: true

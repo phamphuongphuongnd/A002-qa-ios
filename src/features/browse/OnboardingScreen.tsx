@@ -7,12 +7,13 @@ import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { appDeps } from '@/services/app';
 import { completeOnboarding } from '@/services/appSettings';
-import { atLeastScale, useTheme } from '@/theme';
+import { atLeastScale, firstContentShown, useTheme } from '@/theme';
 import { Button, Icon, Note, TextButton, Txt, type IconName } from '@/ui';
 
 import { Dots } from './detailParts';
 import { leafRingArt, onboardingPhoneArt } from './illustrations';
 import { MarkupArt } from './art';
+import { onboardingBack } from './model';
 import { LinkButton } from './parts';
 import { useOnboarded } from './useOnboarded';
 import { push } from './nav';
@@ -51,22 +52,24 @@ export function OnboardingScreen() {
     if (finishing && onboarded) router.replace(routes.library());
   }, [finishing, onboarded]);
 
-  // Android Back: previous page first.
+  // Android Back: previous page first; page 1 of the first open closes the app (product.md §4).
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (page === 0) return false;
-        goTo(page - 1);
+        const action = onboardingBack(page, firstOpen);
+        if (action === 'stack') return false;
+        if (action === 'exit') BackHandler.exitApp();
+        else goTo(page - 1);
         return true;
       });
       return () => sub.remove();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, width]),
+    }, [page, width, firstOpen]),
   );
 
   const last = page === PAGES - 1;
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} onLayout={firstContentShown}>
       <View style={styles.top}>
         {last ? null : <TextButton testID="onb-skip" label={t('library:s01.skip')} onPress={finish} />}
       </View>
@@ -206,3 +209,4 @@ const styles = StyleSheet.create({
   li: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   disc48: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
 });
+

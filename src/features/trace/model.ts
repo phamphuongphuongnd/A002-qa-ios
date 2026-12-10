@@ -62,8 +62,16 @@ export class HoldToUnlock {
 
 export type RecordingPhase = 'idle' | 'recording' | 'paused' | 'pausedBackground' | 'making' | 'failed' | 'done';
 
+/** The recorder's error when Stop came before the first frame was written (src/timelapse/recorder.ts). */
+export const NO_FRAMES = 'no-frames';
+
+/** Stopped before any frame: nothing to make — S-05 says "Too short" and stays (no Try again, no S-09, nothing saved). */
+export function stoppedTooShort(s: Pick<Snapshot, 'state' | 'error'>): boolean {
+  return s.state === 'failed' && s.error === NO_FRAMES;
+}
+
 /** What the Trace screen draws for the recorder's state. */
-export function recordingPhase(s: Pick<Snapshot, 'state' | 'pauseReason'>): RecordingPhase {
+export function recordingPhase(s: Pick<Snapshot, 'state' | 'pauseReason' | 'error'>): RecordingPhase {
   switch (s.state) {
     case 'recording':
       return 'recording';
@@ -72,7 +80,8 @@ export function recordingPhase(s: Pick<Snapshot, 'state' | 'pauseReason'>): Reco
     case 'finishing':
       return 'making';
     case 'failed':
-      return 'failed';
+      // no frames = too short, not a failed video: never the "Couldn't make the video" panel
+      return stoppedTooShort(s) ? 'idle' : 'failed';
     case 'done':
       return 'done';
     default:
@@ -111,6 +120,15 @@ export const leftMinutes = (ms: number) => (ms < 60000 ? 0 : Math.ceil(ms / 6000
 /** S-05 while recording: the phone can't keep the chosen interval → "Capturing every 0.7 s on this phone" (§3.8). */
 export function slowCaptureNote(snap: { requestedIntervalMs: number; intervalMs: number }): string | null {
   return snap.intervalMs > snap.requestedIntervalMs ? String(Math.round(snap.intervalMs / 100) / 10) : null;
+}
+
+/**
+ * The torch failed (busy, overheated — HennaCamera onTorchError; the camera itself keeps running): the button goes back
+ * to off and the user is told once.
+ */
+export function torchFailed(ports: { setTorch: (on: boolean) => void; hint: (text: string) => void }, text: string): void {
+  ports.setTorch(false);
+  ports.hint(text);
 }
 
 // ---------------------------------------------------------------- design drawing

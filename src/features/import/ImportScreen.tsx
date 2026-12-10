@@ -2,22 +2,26 @@
  * S-07 Import your image (product.md §3.9 / §5 S-07, mockup `screens.import`), three steps in one screen:
  * 1 Choose (system photo picker — no permission — or "Take a photo"), 2 Crop (Free / Square / 3:4, Rotate, Next),
  * 3 Make lines (preview, Detail 1–10, Invert, Keep photo, name "My design N", Save / Save & trace → S-05 On paper).
- * Too small (< 300 px) / unreadable images say so; leaving from step 2–3 asks "Discard this image?".
+ * Too small (< 300 px) / unreadable images say so. Back steps back inside S-07: Make lines → Crop, Crop → "Discard this
+ * image?" → Choose; from Choose it leaves (to Library when S-07 is the only screen — after Android restarted the app for
+ * the camera's photo, leaving the app would show the camera again). Leaving from step 2–3 any other way asks too.
  * The line-art core is 2D's `src/lineart` (through ./lineArt.ts).
  */
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { LINEART_MAX_LONG_SIDE, processSize } from '@/lineart/params';
 import { DETAIL_DEFAULT, imageSizeProblem, MAX_DESIGN_NAME_LENGTH, validateDesignName } from '@/domain/userDesigns';
 import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { appDeps } from '@/services/app';
+import { finishDesignJobs, saveDesignQuickly } from '@/services/designJobs';
 import { defaultDesignName, saveImportedDesign } from '@/services/designs';
 import { useTheme, withAlpha } from '@/theme';
-import { Button, ConfirmDialog, IconButton, ListGroup, ListRow, Note, Segmented, TextField, Txt, showToast, useDiscardGuard } from '@/ui';
+import { Button, ConfirmDialog, DiscardDialog, IconButton, ListGroup, ListRow, Note, Segmented, TextField, Txt, showToast, useDiscardGuard } from '@/ui';
 
 import { openAppSettings } from '../results/photosNative';
 import { AppBar, COLUMN_MAX, Page } from '../settings/AppBar';
@@ -25,9 +29,12 @@ import { useAndroidKeyboardRoom } from '../settings/keyboardRoom';
 import { fitRect, initialCrop, RATIOS, toImagePixels, type Ratio, type Rect } from './crop';
 import { cameraNeedsExplain, cameraRefused, chooseFromPhotos, cropTo, pendingPhoto, rotate90, takePhoto, type PickOutcome, type Picked } from './imageOps';
 import { BigChoice, CropFrame, DetailSlider, Stepper } from './ImportParts';
-import { forgetLineArtSource, toLineArt, type LineArtResult } from './lineArt';
+import { drawFullDesign, forgetLineArtSource, toLineArt, type LineArtResult } from './lineArt';
 
 type Problem = 'too_small' | 'unreadable' | null;
+
+/** "Save" → My designs: start the full-size file once the screen change is over. */
+const FULL_SIZE_AFTER_MS = 700;
 
 export function ImportScreen() {
   const router = useRouter();
@@ -40,10 +47,18 @@ export function ImportScreen() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [picked, setPicked] = useState<Picked | null>(null);
+  /** The normalised (≤ 2,048 px) image behind `picked` — what rotate / crop use. */
+  const source = useRef<Promise<Picked> | null>(null);
+  const pickSeq = useRef(0);
+  const returnedAt = useRef(0);
+  const painted = (uri: string) => {
+    console.log(`[import] preview painted ${uri.split('/').pop()} +${Date.now() - returnedAt.current} ms after the result`);
+  };
   const [cropped, setCropped] = useState<Picked | null>(null);
   const [problem, setProblem] = useState<Problem>(null);
   const [hideCamera, setHideCamera] = useState(false);
   const [explainCamera, setExplainCamera] = useState(false);
+  const [askDiscard, setAskDiscard] = useState(false);
   const [working, setWorking] = useState(false);
   const [ratio, setRatio] = useState<Ratio>('free');
   const [rect, setRect] = useState<Rect | null>(null);
@@ -52,6 +67,8 @@ export function ImportScreen() {
   const [invert, setInvert] = useState(false);
   const [keepPhoto, setKeepPhoto] = useState(false);
   const [preview, setPreview] = useState<LineArtResult | null>(null);
+  /** Detail / Invert the preview on screen was drawn with ("Save" keeps it only when they are still the chosen ones). */
+  const previewFor = useRef<{ detail: number; invert: boolean } | null>(null);
   const [name, setName] = useState(() => defaultDesignName(appDeps));
   const [nameError, setNameError] = useState<string | undefined>();
   const [leaveTo, setLeaveTo] = useState<Href | null>(null);
@@ -87,9 +104,26 @@ export function ImportScreen() {
       }
       return;
     }
+    returnedAt.current = Date.now();
     const p = imageSizeProblem(r.image.width, r.image.height);
     setProblem(p);
     if (p) return;
+    // Crop shows the quick preview at once; rotate / Next work on the normalised JPEG (`source`), ready meanwhile —
+    // and then shown instead of the preview (sharper), keeping the picture's own size for the crop maths.
+    const mine = r.ready;
+    source.current = mine;
+    pickSeq.current++;
+    void mine.then((img) => {
+      if (source.current !== mine) return;
+      setPicked((p) => (p && p.uri !== img.uri ? { ...p, uri: img.uri } : p));
+    }, () => undefined);
+    mine.catch(() => {
+      if (source.current !== mine) return;
+      source.current = null;
+      setPicked(null);
+      setStep(1);
+      setProblem('unreadable');
+    });
     setPicked(r.image);
     setRatio('free');
     setRect(null);
@@ -102,9 +136,11 @@ export function ImportScreen() {
     const r = await f();
     setWorking(false);
     accept(r);
+    if (r.ok) console.log(`[import] picker returned, Crop shown (${r.image.width}x${r.image.height})`);
   };
   const onTakePhoto = async () => {
     if (working) return;
+    forgetLineArtSource(); // memory for the camera app (see freeMemoryForCamera)
     if (await cameraNeedsExplain()) setExplainCamera(true);
     else await run(takePhoto);
   };
@@ -118,7 +154,9 @@ export function ImportScreen() {
     if (!picked || working) return;
     setWorking(true);
     try {
-      setPicked(await rotate90(picked));
+      const turned = await rotate90(await (source.current ?? picked));
+      source.current = Promise.resolve(turned);
+      setPicked(turned);
       setRect(null);
     } catch {
       setProblem('unreadable');
@@ -130,7 +168,9 @@ export function ImportScreen() {
     if (!picked || !area || !crop || working) return;
     setWorking(true);
     try {
-      const out = await cropTo(picked, toImagePixels(crop, area, picked.width, picked.height));
+      // Same aspect ratio as the shown image, so the on-screen rect maps onto it directly.
+      const base = await (source.current ?? picked);
+      const out = await cropTo(base, toImagePixels(crop, area, base.width, base.height));
       const p = imageSizeProblem(out.width, out.height);
       if (p) {
         setProblem(p);
@@ -142,7 +182,10 @@ export function ImportScreen() {
       setStep(3);
       const mine = ++renderSeq.current;
       const first = await toLineArt(out.uri, out, { detail, invert, keepPhoto, preview: true });
-      if (mine === renderSeq.current) setPreview(first);
+      if (mine === renderSeq.current) {
+        previewFor.current = { detail, invert };
+        setPreview(first);
+      }
     } catch {
       setProblem('unreadable');
     }
@@ -155,9 +198,13 @@ export function ImportScreen() {
     const mine = ++renderSeq.current;
     setWorking(true);
     try {
-      const next = await toLineArt(cropped.uri, cropped, { detail, invert, keepPhoto, ...opts, preview: true });
+      const o = { detail, invert, keepPhoto, ...opts };
+      const next = await toLineArt(cropped.uri, cropped, { ...o, preview: true });
       // Quick slider moves: only the newest request may show (an older one can finish later).
-      if (mine === renderSeq.current) setPreview(next);
+      if (mine === renderSeq.current) {
+        previewFor.current = { detail: o.detail, invert: o.invert };
+        setPreview(next);
+      }
     } catch {
       setProblem('unreadable');
     }
@@ -170,22 +217,75 @@ export function ImportScreen() {
     if (err) return setNameError(err === 'empty' ? t('results:s07.nameEmpty') : t('results:s07.nameTooLong'));
     saving.current = true;
     setWorking(true);
+    const started = Date.now();
+    // "Save" (lines) leaves at once with the preview on screen as the design's file; its full-size file is drawn
+    // afterwards (services/designJobs.ts). "Save & trace" needs the full one now; Keep photo has nothing to draw.
+    const quick = !trace && !keepPhoto && preview?.mode === 'lines' && previewFor.current?.detail === detail && previewFor.current.invert === invert;
     try {
-      const art = await toLineArt(cropped.uri, cropped, { detail, invert, keepPhoto });
-      const out = await saveImportedDesign(appDeps, { imageUri: art.uri, width: art.width, height: art.height, mode: art.mode, detail, inverted: invert, name });
+      let out;
+      if (quick) {
+        const full = processSize(cropped.width, cropped.height, LINEART_MAX_LONG_SIDE);
+        out = await saveDesignQuickly(appDeps, { previewUri: preview.uri, sourceUri: cropped.uri, width: full.width, height: full.height, detail, inverted: invert, name });
+      } else {
+        const art = await toLineArt(cropped.uri, cropped, { detail, invert, keepPhoto });
+        out = await saveImportedDesign(appDeps, { imageUri: art.uri, width: art.width, height: art.height, mode: art.mode, detail, inverted: invert, name });
+      }
       if (!out.ok) {
         saving.current = false;
         setWorking(false);
         return setNameError(out.error === 'empty' ? t('results:s07.nameEmpty') : t('results:s07.nameTooLong'));
       }
+      console.log(`[design] saved in ${Date.now() - started} ms (${quick ? 'preview; full size next' : 'full size'})`);
       showToast({ message: t('results:s07.saved') });
       setLeaveTo(trace ? routes.trace(`user:${out.id}`, { mode: 'paper' }) : routes.favorites({ segment: 'designs' }));
+      // After My designs has drawn: the full-size file takes the JS thread for a moment.
+      if (quick) setTimeout(() => void finishDesignJobs(appDeps, drawFullDesign), FULL_SIZE_AFTER_MS);
     } catch {
+      previewFor.current = null; // its file may have moved: the next try draws the full size first
       saving.current = false;
       setWorking(false);
       showToast({ message: t('results:s07.saveFailed'), tone: 'error', icon: 'alert' });
     }
   };
+
+  // ---------------------------------------------------------------- Back (app bar ← and Android Back)
+  const toChoose = () => {
+    renderSeq.current++;
+    source.current = null;
+    forgetLineArtSource();
+    setAskDiscard(false);
+    setPicked(null);
+    setCropped(null);
+    setPreview(null);
+    setRect(null);
+    setProblem(null);
+    setStep(1);
+  };
+  /** true = handled here; false = let the navigator leave S-07 (it asks first when an image is open). */
+  const stepBack = (): boolean => {
+    if (step === 3) {
+      if (working && saving.current) return true;
+      renderSeq.current++;
+      setPreview(null);
+      setCropped(null);
+      setWorking(false);
+      setStep(2);
+      return true;
+    }
+    if (step === 2) {
+      setAskDiscard(true);
+      return true;
+    }
+    if (router.canGoBack()) return false;
+    router.replace(routes.library());
+    return true;
+  };
+  const latestBack = useRef(stepBack);
+  latestBack.current = stepBack;
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => latestBack.current());
+    return () => sub.remove();
+  }, []);
 
   const title = step === 1 ? t('results:s07.title') : step === 2 ? t('results:s07.cropTitle') : t('results:s07.linesTitle');
   const problemNote = problem ? (
@@ -202,7 +302,7 @@ export function ImportScreen() {
 
   return (
     <Page>
-      <AppBar title={title} onLeft={() => router.back()} />
+      <AppBar title={title} onLeft={() => stepBack() || router.back()} />
       <Stepper step={step} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingBottom: kbRoom + insets.bottom + 24, gap: space[3] }]}>
@@ -219,7 +319,7 @@ export function ImportScreen() {
           {step === 2 && picked && area && crop ? (
             <>
               <View>
-                <CropFrame uri={picked.uri} frame={frame} area={area} rect={crop} ratio={ratio} onChange={setRect} />
+                <CropFrame uri={picked.uri} imageKey={`pick-${pickSeq.current}`} onPainted={painted} frame={frame} area={area} rect={crop} ratio={ratio} onChange={setRect} />
                 {working ? spinner : null}
               </View>
               <View style={styles.row}>
@@ -304,6 +404,7 @@ export function ImportScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
       {discard}
+      <DiscardDialog visible={askDiscard} title={t('results:s07.discardTitle')} body={t('results:s07.discardBody')} onKeep={() => setAskDiscard(false)} onDiscard={toChoose} />
       <ConfirmDialog
         visible={explainCamera}
         title={t('results:s07.cameraWhyTitle')}

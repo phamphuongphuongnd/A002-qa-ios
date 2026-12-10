@@ -76,3 +76,13 @@ export function parseDetailId(raw: string | string[] | undefined): { kind: 'cata
   }
   return /^[a-z0-9][a-z0-9-]*$/.test(v) ? { kind: 'catalog', id: v } : null;
 }
+
+/**
+ * Android Back on S-01. Not the first page → the previous one. First page: on the first open the app closes — every
+ * closed route (a deep link, +not-found) redirects here and each redirect pushed another S-01, so "let the stack pop"
+ * only showed the same page again (API 37 release). Replayed from S-15 → back to S-15.
+ */
+export function onboardingBack(page: number, firstOpen: boolean): 'previous' | 'exit' | 'stack' {
+  if (page > 0) return 'previous';
+  return firstOpen ? 'exit' : 'stack';
+}

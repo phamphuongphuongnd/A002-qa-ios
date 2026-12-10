@@ -119,7 +119,7 @@ function makeDeps(capture: DepsHolder): RecorderDeps | null {
       return `${plain(dir).replace(/\/$/, '')}/timelapse-${Date.now()}.mp4`;
     },
     native: {
-      start: (dir) => native.start(dir),
+      start: (dir, fps, longSide) => native.start(dir, fps, longSide),
       addFrame: (p) => native.addFrame(p),
       finish: (out, fps, longSide) => native.finish(out, fps, longSide),
       encode: (paths, out, fps, longSide) => native.encode(paths, out, fps, longSide),

@@ -145,9 +145,12 @@ export function peopleOf(list: readonly ResultLike[]): string[] {
   return out;
 }
 
-/** S-09 / S-11 video length "0:21". */
+/**
+ * S-09 / S-11 / S-12 / S-04 length of a video that exists "0:21". Never "0:00": a video has at least one frame, and a
+ * one-frame MP4 reports a duration of 0 (stopped after 0.6 s at 1 frame/s) — it says "0:01", as does any unknown length.
+ */
 export function formatDuration(ms: number): string {
-  const total = Math.max(0, Math.round(ms / 1000));
+  const total = Math.max(1, Math.round((Number.isFinite(ms) ? ms : 0) / 1000));
   const h = Math.floor(total / 3600);
   const m = Math.floor((total % 3600) / 60);
   const s = String(total % 60).padStart(2, '0');

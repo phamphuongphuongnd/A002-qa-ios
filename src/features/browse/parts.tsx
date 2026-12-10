@@ -1,6 +1,6 @@
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { router } from 'expo-router';
-import { memo, useCallback, type ReactElement, type ReactNode, type Ref } from 'react';
+import { memo, useCallback, useMemo, type ReactElement, type ReactNode, type Ref } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -138,6 +138,7 @@ export function PatternGrid({
   footer,
   listRef,
   testID,
+  onLoad,
 }: {
   items: readonly PatternMeta[];
   favorites: ReadonlySet<string>;
@@ -146,17 +147,27 @@ export function PatternGrid({
   footer?: ReactElement;
   listRef?: Ref<FlashListRef<PatternMeta>>;
   testID?: string;
+  /**
+   * The first cards are on screen (Library hides the splash then): the first cell's layout, or FlashList onLoad —
+   * whichever comes first. onLoad alone waits for every visible cell of FlashList v2's progressive first render
+   * (A13 / API 37 release: content only after the 1.5 s splash fallback). Called more than once; callers ignore repeats.
+   */
+  onLoad?: () => void;
 }) {
   const { colors } = useTheme();
   const columns = gridColumns(useWindowDimensions().fontScale);
   const render = useCallback(
     ({ item, index }: { item: PatternMeta; index: number }) => (
-      <View style={cellPadding(index, columns)}>
+      <View style={cellPadding(index, columns)} onLayout={index === 0 ? onLoad : undefined}>
         <CatalogCell p={item} favorite={favorites.has(item.id)} color={colors.patternInk} />
       </View>
     ),
-    [columns, favorites, colors.patternInk],
+    [columns, favorites, colors.patternInk, onLoad],
   );
+  // FlashList v2 re-renders a cell only when item / extraData / renderItem change — NOT its index. A design that
+  // moves (sort, filter) kept its old column's padding (API 37 release: rows shifted 10 dp left / right). A new
+  // list → new extraData → every cell re-renders with its index.
+  const extra = useMemo(() => ({ favorites, items }), [favorites, items]);
   return (
     <FlashList
       ref={listRef}
@@ -166,12 +177,13 @@ export function PatternGrid({
       numColumns={columns}
       keyExtractor={keyOf}
       renderItem={render}
-      extraData={favorites}
+      extraData={extra}
       ListHeaderComponent={header}
       ListEmptyComponent={empty}
       ListFooterComponent={footer ?? <View style={{ height: 24 }} />}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
+      onLoad={onLoad}
     />
   );
 }

@@ -109,6 +109,9 @@ export const expoBackupFiles: BackupFiles = {
 };
 
 /** A file outside the app (picked backup, made backup) read piece by piece. */
+/** The entries of the document folder, one listing (app start: `hasRestoreLeftovers`, recovery.ts). */
+export const documentNames = (): string[] => Paths.document.list().map((e) => e.name);
+
 export const openInput = (uri: string): ByteSource => sourceOf(new File(uri));
 
 /** The backup being made, in the cache (older exported files removed first). */

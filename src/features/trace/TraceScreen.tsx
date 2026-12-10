@@ -6,7 +6,7 @@
  */
 import { Directory, File, Paths } from 'expo-file-system';
 import { Image } from 'expo-image';
-import { router, useFocusEffect, useIsFocused, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
+import { router, useIsFocused, useLocalSearchParams, useNavigation, usePreventRemove } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
@@ -45,7 +45,9 @@ import {
   recordingPhase,
   slowCaptureNote,
   stepLabelParts,
+  stoppedTooShort,
   tipsToShow,
+  torchFailed,
 } from './model';
 import { dropTempFile, SaveResultSheet } from './SaveResultSheet';
 import { cleanupOnTraceOpen } from './cleanup';
@@ -54,7 +56,9 @@ import { CaptureRow, FocusMark, LockLayer, OpacitySlider, Palette, PausedBanner,
 import { setLastTraceMode } from './session';
 import { traceLog } from './traceLog';
 import { designSource, useTraceDesign } from './useTraceDesign';
+import { timelapseThumbFrame } from './timelapseThumb';
 import { useRememberedOverlay } from './useRememberedOverlay';
+import { useOnLeave } from './useOnLeave';
 
 type Dialog = null | 'storage' | 'leave' | 'cancelMaking' | 'discardFailed' | 'limit';
 
@@ -214,6 +218,8 @@ export function TraceScreen() {
     if (tl.recorder && tl.recorder.snapshot.state === 'idle') cleanupOnTraceOpen();
   }, [tl.recorder]);
   const leaveAfter = useRef(false);
+  // "Stop & leave" with nothing recorded: go once the recorder is idle again (the leave guard is off by then).
+  const [leaveNow, setLeaveNow] = useState(false);
 
   // Gestures blocked while pinned, screen-locked or a sheet / panel covers the design.
   const gestureLocked = useSharedValue(false);
@@ -255,16 +261,11 @@ export function TraceScreen() {
   });
 
   // ---------------------------------------------------------------- lifecycle
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        // Leaving the screen: torch off (the camera session stops too), remember the overlay.
-        setTorch(false);
-        overlay.save();
-      },
-      [overlay],
-    ),
-  );
+  // Leaving the screen (only then — not on a re-render): torch off (the camera session stops too), remember the overlay.
+  useOnLeave(() => {
+    setTorch(false);
+    overlay.save();
+  });
 
   const openLogged = useRef(false);
   const shownReady = camStatus === 'running' && design.status === 'ready';
@@ -311,6 +312,9 @@ export function TraceScreen() {
 
   // Back / ← / iOS swipe: locked → hint only; recording → ask; making → ask to cancel (§4, §3.5).
   const blockLeave = screenLocked || recording || making;
+  useEffect(() => {
+    if (leaveNow && !blockLeave) router.back();
+  }, [leaveNow, blockLeave]);
   usePreventRemove(blockLeave, () => {
     if (making) return setDialog(phase === 'failed' ? 'discardFailed' : 'cancelMaking');
     const a = backAction({ screenLocked, recording });
@@ -344,12 +348,24 @@ export function TraceScreen() {
       const dir = new Directory(Paths.cache, 'timelapse-out');
       if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
       const p = `${plain(dir.uri).replace(/\/$/, '')}/thumb-${Date.now()}.jpg`;
-      await camera.current?.takeFrame({ path: p, longSide: 512 });
+      await camera.current?.takeFrame(timelapseThumbFrame(p, settings.includeDesignInTimelapse, burnIn()));
       thumbRef.current = p;
     } catch {
       thumbRef.current = null;
     }
-    await tl.recorder?.stop();
+    const end = await tl.recorder?.stop();
+    if (end && stoppedTooShort(end)) {
+      // Stopped before the first frame: nothing to make or keep — say so and stay on S-05 (or leave, if asked to).
+      tl.recorder?.discard();
+      const thumb = thumbRef.current;
+      thumbRef.current = null;
+      if (thumb) dropTempFile(`file://${thumb}`);
+      setPinned(false);
+      if (leaveAfter.current) {
+        leaveAfter.current = false;
+        setLeaveNow(true);
+      } else showHint(t('trace:s05.tooShort'), TOAST_MS);
+    }
   };
 
   const shoot = async () => {
@@ -478,6 +494,7 @@ export function TraceScreen() {
               zoom={zoom}
               keepAwake={settings.keepScreenOn}
               onStatus={setCamStatus}
+              onTorchError={() => torchFailed({ setTorch, hint: (m) => showHint(m, TOAST_MS) }, t('trace:s05.torchUnavailable'))}
               onCapabilities={setCaps}
               onViewSize={(s) => view.set(s)}
             />
