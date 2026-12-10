@@ -1,0 +1,54 @@
+diff --git a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
+index 0000000..0000000 100644
+--- a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
++++ b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/AppContextActivityResultRegistry.kt
+@@ -229,6 +229,9 @@ class AppContextActivityResultRegistry(
+         keyToCallbacksAndContract[key] = CallbacksAndContract(fallbackCallback, callback, contract)
+         keyToInputParam[key] = input
+         launchedKeys.add(key)
++        // [henna-patch] Android may kill the process while the picker / camera is open: onHostDestroy never runs, so
++        // persist now, or the result that comes back after the restart cannot be matched to its launcher.
++        runCatching { persistInstanceState(activity) }
+ 
+         try {
+           onLaunch(requestCode, contract, input)
+diff --git a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/ActivityResultsManager.kt b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/ActivityResultsManager.kt
+index 0000000..0000000 100644
+--- a/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/ActivityResultsManager.kt
++++ b/node_modules/expo-modules-core/android/src/main/java/expo/modules/kotlin/activityresult/ActivityResultsManager.kt
+@@ -22,7 +22,7 @@ import java.util.concurrent.atomic.AtomicInteger
+  */
+ @OptIn(DelicateCoroutinesApi::class)
+ class ActivityResultsManager(
+-  currentActivityProvider: CurrentActivityProvider
++  private val currentActivityProvider: CurrentActivityProvider
+ ) : AppContextActivityResultCaller, AppCompatActivityAware {
+   /**
+    * Due to the fact that [AppContext] is not coupled directly with the [Activity]'s lifecycle
+@@ -41,14 +41,25 @@ class ActivityResultsManager(
+   init {
+     GlobalScope.launch {
+       withActivityAvailable { activity ->
+-        registry.restoreInstanceState(activity)
++        restoreOnce(activity)
+       }
+     }
+   }
+ 
++  // [henna-patch] restore once, and before dispatching a result that came back after Android killed the process.
++  private var restored = false
++
++  @Synchronized
++  private fun restoreOnce(context: android.content.Context) {
++    if (restored) return
++    restored = true
++    registry.restoreInstanceState(context)
++  }
++
+   // region Lifecycle
+ 
+   fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
++    currentActivityProvider.currentActivity?.let { restoreOnce(it) }
+     registry.dispatchResult(requestCode, resultCode, data)
+   }
+ 

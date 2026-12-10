@@ -18,7 +18,7 @@ import { renderOverlayImage, renderOverlayRGBA, type OverlayRenderInput } from '
 
 import { HennaTimelapse } from '../../modules/henna-timelapse';
 
-import { classifyCameraError, isBenignCameraError } from './errors';
+import { classifyCameraError, isBenignCameraError, isTorchError, retryDelayMs } from './errors';
 import { overlayKey } from './frameOverlay';
 import { fitLongSide, jpegQuality100, PHOTO_JPEG_QUALITY, PHOTO_MAX_LONG_SIDE } from './size';
 import { neutralZoomFor, zoomPresets, type ZoomPreset } from './zoom';
@@ -74,6 +74,11 @@ export type HennaCameraProps = {
   /** Keep the screen on while the camera shows (Settings can turn it off, §3.6). */
   keepAwake?: boolean;
   onStatus?: (s: CameraStatus, detail?: string) => void;
+  /**
+   * The torch could not be switched (power saving / low battery on Samsung, no flash unit). The camera keeps running —
+   * set `torch` back to false and tell the user (e.g. "Torch isn't available right now").
+   */
+  onTorchError?: (detail: string) => void;
   onCapabilities?: (c: CameraCapabilities) => void;
   /** View size (dp) — the overlay uses the same box. */
   onViewSize?: (s: Size) => void;
@@ -126,10 +131,57 @@ function useAppActive(): boolean {
  * Back camera preview, full-bleed ("cover"), portrait (§3.6). The torch goes off whenever the session stops
  * (screen left, app in background). Draw the overlay in a sibling absolutely-positioned layer.
  */
-export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, onCapabilities, onViewSize, style, ref }: HennaCameraProps) {
+export function HennaCamera({
+  active,
+  torch,
+  zoom,
+  keepAwake = true,
+  onStatus,
+  onTorchError,
+  onCapabilities,
+  onViewSize,
+  style,
+  ref,
+}: HennaCameraProps) {
   const device = useCameraDevice('back');
   const appActive = useAppActive();
-  const isActive = active && appActive && device != null;
+  // Backing off after "camera busy / failed" (errors.ts retryDelayMs): the session is off while resting.
+  const [resting, setResting] = useState(false);
+  const retry = useRef<{ attempt: number; timer: ReturnType<typeof setTimeout> | null; resuming: boolean }>({
+    attempt: 0,
+    timer: null,
+    resuming: false,
+  });
+  const isActive = active && appActive && device != null && !resting;
+
+  const rest = useCallback(() => {
+    const r = retry.current;
+    if (r.timer) clearTimeout(r.timer);
+    const delay = retryDelayMs(r.attempt++);
+    setResting(true);
+    r.timer = setTimeout(() => {
+      r.timer = null;
+      r.resuming = true;
+      setResting(false);
+    }, delay);
+  }, []);
+
+  // Back in the foreground: try again now instead of waiting out the back-off.
+  useEffect(() => {
+    const r = retry.current;
+    if (!appActive || !r.timer) return;
+    clearTimeout(r.timer);
+    r.timer = null;
+    r.resuming = true;
+    setResting(false);
+  }, [appActive]);
+
+  useEffect(
+    () => () => {
+      if (retry.current.timer) clearTimeout(retry.current.timer);
+    },
+    [],
+  );
   const camera = useRef<CameraRef>(null);
   const viewSize = useRef<Size>({ width: 0, height: 0 });
   const nativeFramesFailed = useRef(false);
@@ -203,7 +255,8 @@ export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, o
     statusRef.current = onStatus;
   });
   useEffect(() => {
-    if (isActive) statusRef.current?.('starting');
+    // A back-off retry keeps showing "busy" until the camera really runs (no flicker between attempts).
+    if (isActive && !retry.current.resuming) statusRef.current?.('starting');
   }, [isActive]);
   const hasDevice = device != null;
   useEffect(() => {
@@ -328,20 +381,49 @@ export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, o
     [onViewSize],
   );
 
+  // When the torch prop last changed: a torch failure arrives through the same onError as camera failures.
+  const torchChangedAt = useRef<number | null>(null);
+  useEffect(() => {
+    torchChangedAt.current = Date.now();
+  }, [torch]);
+
   const onError = useCallback(
     (err: Error) => {
       // Zoom / torch set while the session is (re)starting: CameraX cancels it — harmless, the prop is re-applied.
       if (isBenignCameraError(err.message)) return;
+      const since = torchChangedAt.current == null ? null : Date.now() - torchChangedAt.current;
+      // The time window only counts while the torch is meant to be on (switching it off can't strand the user).
+      if (isTorchError(err.message, torch ? since : null)) {
+        onTorchError?.(err.message);
+        return;
+      }
       onStatus?.(classifyCameraError(err.message), err.message);
+      rest();
     },
-    [onStatus],
+    [onStatus, onTorchError, torch, rest],
   );
   const onInterruption = useCallback(
     (reason: InterruptionReason) => {
       onStatus?.('busy', String(reason));
+      rest();
     },
-    [onStatus],
+    [onStatus, rest],
   );
+  // Running = the camera device is OPEN. "Interruption ended" also fires when the session merely CLOSED after the
+  // error (emulator with the camera HAL stopped): that must not count as running nor reset the back-off.
+  const running = useRef(false);
+  const onStarted = useCallback(() => {
+    running.current = true;
+    retry.current.attempt = 0;
+    retry.current.resuming = false;
+    onStatus?.('running');
+  }, [onStatus]);
+  const onStopped = useCallback(() => {
+    running.current = false;
+  }, []);
+  const onInterruptionEnded = useCallback(() => {
+    if (running.current) onStatus?.('running');
+  }, [onStatus]);
 
   return (
     <View style={[styles.fill, style]} onLayout={onLayout}>
@@ -356,10 +438,11 @@ export function HennaCamera({ active, torch, zoom, keepAwake = true, onStatus, o
           zoom={zoom}
           resizeMode="cover"
           mirrorMode="off"
-          onStarted={() => onStatus?.('running')}
+          onStarted={onStarted}
+          onStopped={onStopped}
           onError={onError}
           onInterruptionStarted={onInterruption}
-          onInterruptionEnded={() => onStatus?.('running')}
+          onInterruptionEnded={onInterruptionEnded}
         />
       ) : null}
     </View>

@@ -5,6 +5,7 @@
  */
 import { getResult, listResults } from '@/db/repos/results';
 import { newDraft } from '@/domain/results';
+import { t } from '@/i18n';
 import { backAction, controlEnabled } from '@/domain/traceRules';
 import { saveResult } from '@/services/results';
 import { makeTestDeps } from '@/services/testing/fakes';
@@ -26,6 +27,7 @@ import {
   stepLabelParts,
   stepView,
   tipsToShow,
+  torchFailed,
   UNLOCK_HOLD_MS,
   type SaveFlowPorts,
 } from '../model';
@@ -351,5 +353,15 @@ describe('save a result (S-08 / S-09)', () => {
         'file:///a.jpg',
       ),
     ).toBe('failed');
+  });
+});
+
+describe('torch error (HennaCamera onTorchError)', () => {
+  it('turns the torch button off and says so; the camera is not marked unavailable', () => {
+    const setTorch = jest.fn();
+    const hint = jest.fn();
+    torchFailed({ setTorch, hint }, t('trace:s05.torchUnavailable'));
+    expect(setTorch).toHaveBeenCalledWith(false);
+    expect(hint).toHaveBeenCalledWith("Flash isn't available right now");
   });
 });

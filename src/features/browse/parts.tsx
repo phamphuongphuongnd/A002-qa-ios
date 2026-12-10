@@ -138,6 +138,7 @@ export function PatternGrid({
   footer,
   listRef,
   testID,
+  onLoad,
 }: {
   items: readonly PatternMeta[];
   favorites: ReadonlySet<string>;
@@ -146,6 +147,8 @@ export function PatternGrid({
   footer?: ReactElement;
   listRef?: Ref<FlashListRef<PatternMeta>>;
   testID?: string;
+  /** The first cards are drawn (Library hides the splash then). */
+  onLoad?: () => void;
 }) {
   const { colors } = useTheme();
   const columns = gridColumns(useWindowDimensions().fontScale);
@@ -172,6 +175,7 @@ export function PatternGrid({
       ListFooterComponent={footer ?? <View style={{ height: 24 }} />}
       keyboardShouldPersistTaps="handled"
       keyboardDismissMode="on-drag"
+      onLoad={onLoad}
     />
   );
 }

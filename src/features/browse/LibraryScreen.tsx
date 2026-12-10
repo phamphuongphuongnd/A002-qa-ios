@@ -11,8 +11,9 @@ import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { appDeps, useFavoriteIds, useSettings } from '@/services/app';
 import { clearLibraryFilter, saveLibraryFilter } from '@/services/appSettings';
+import { perfMark } from '@/perf/marks';
 import { firstScreenSettled } from '@/services/startupGate';
-import { useTheme } from '@/theme';
+import { firstContentShown, useTheme } from '@/theme';
 import { Chip, ChipRow, EmptyState, TAB_TOAST_OFFSET, useToastOffset } from '@/ui';
 
 import { PatternArt } from './art';
@@ -43,6 +44,7 @@ export function LibraryScreen() {
 
   // The Library is the usual first screen: work it doesn't need (housekeeping) may start once it is drawn.
   useEffect(() => {
+    perfMark('library');
     const id = setTimeout(firstScreenSettled, 300);
     return () => clearTimeout(id);
   }, []);
@@ -114,7 +116,7 @@ export function LibraryScreen() {
 
   return (
     <View style={styles.root}>
-      <PatternGrid listRef={list} testID="library-grid" items={model.items} favorites={favorites} header={header} empty={empty} />
+      <PatternGrid listRef={list} testID="library-grid" onLoad={firstContentShown} items={model.items} favorites={favorites} header={header} empty={empty} />
       <StatusBarScrim />
       {menu.element}
     </View>

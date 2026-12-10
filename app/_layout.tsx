@@ -6,18 +6,18 @@ import '@/i18n';
 import { t } from '@/i18n';
 /* eslint-enable import/no-duplicates */
 
-import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { type ErrorBoundaryProps } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ensureMigrated } from '@/db';
-import { useOnboarded } from '@/features/browse/useOnboarded';
+import { RootStack } from '@/features/browse/RootStack';
 import { perfMark } from '@/perf/marks';
 import { runStartupHousekeeping, runStartupRecovery } from '@/services/app';
 import { afterFirstScreen, FALLBACK_MS, firstScreenSettled } from '@/services/startupGate';
-import { keepSplash, useTheme } from '@/theme';
+import { keepSplash } from '@/theme';
 import { AppRoot } from '@/ui';
 import { clearCrash, CrashScreen, installCrashHandler, useCrashed } from '@/ui/Crash';
 
@@ -97,50 +97,6 @@ export default function RootLayout() {
         </AppRoot>
       </SafeAreaProvider>
     </GestureHandlerRootView>
-  );
-}
-
-function RootStack() {
-  perfMark('rootStack');
-  const { colors, type } = useTheme();
-  // First open (and after Delete all data): only S-01 is reachable until it is done (product.md §4). Live setting,
-  // so completing it opens the tabs; S-15 "Replay onboarding" pushes the same route once onboarded.
-  const onboarded = useOnboarded();
-  return (
-    <Stack
-      screenOptions={{
-        presentation: 'card',
-        contentStyle: { backgroundColor: colors.paper },
-        headerStyle: { backgroundColor: colors.paper },
-        headerTintColor: colors.ink,
-        headerTitleStyle: { fontFamily: type.heading.fontFamily, fontSize: type.heading.fontSize },
-        headerShadowVisible: false,
-      }}
-    >
-      <Stack.Protected guard={onboarded}>
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-        <Stack.Screen
-          name="filters"
-          options={{ headerShown: false, presentation: 'formSheet', sheetAllowedDetents: 'fitToContents', sheetGrabberVisible: false, sheetCornerRadius: 28, contentStyle: { backgroundColor: colors.paperRaised } }}
-        />
-        <Stack.Screen name="pattern/[id]" options={{ headerShown: false }} />
-        <Stack.Screen name="trace" options={{ headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="lightbox" options={{ headerShown: false, animation: 'fade' }} />
-        <Stack.Screen name="import" options={{ title: t('results:s07.title') }} />
-        <Stack.Screen name="save-result" options={{ title: t('trace:s08.title'), presentation: 'modal' }} />
-        <Stack.Screen name="timelapse" options={{ title: t('trace:s09.title') }} />
-        <Stack.Screen name="result/[id]" options={{ title: t('results:s12.title') }} />
-        <Stack.Screen name="settings/backup" options={{ title: t('settings:s14.title') }} />
-        <Stack.Screen name="settings/how-to-trace" options={{ headerShown: false }} />
-        <Stack.Screen name="settings/credits" options={{ title: t('settings:s17.title') }} />
-        <Stack.Screen name="settings/about" options={{ title: t('settings:s18.title') }} />
-        <Stack.Screen name="settings/delete-all" options={{ title: t('settings:s19.title') }} />
-        <Stack.Screen name="dev/index" options={{ title: 'Routes (dev)' }} />
-      </Stack.Protected>
-      {/* Reachable from S-01 page 3 ("More safety tips") before onboarding is done. */}
-      <Stack.Screen name="settings/safety" options={{ headerShown: false }} />
-      <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: onboarded, animation: onboarded ? 'default' : 'none' }} />
-    </Stack>
   );
 }
 

@@ -100,6 +100,7 @@
     },
     "noTimelapse": "Timelapse isn't available in this build",
     "photoFailed": "Couldn't take the photo. Try again.",
+    "torchUnavailable": "Flash isn't available right now",
     "toastSaved": "Saved to My henna",
     "toastSavedPhotos": "Saved to My henna and Photos",
     "photosDenied": "Can't save to Photos — allow it in Settings",

@@ -1,6 +1,7 @@
 /**
  * Browse selectors + labels (product.md §3.2, §3.3, §5 S-02 / S-02a / S-04 / S-10, §8 numbers).
  */
+import { notFoundTarget } from '../notFound';
 import { parse } from 'react-native-svg';
 
 import { CATALOG } from '@/catalog';
@@ -122,5 +123,18 @@ describe('illustrations', () => {
   it('parse as SVG', () => {
     expect(parse(onboardingPhoneArt('#7A3B12', '#FFFFFF'))).not.toBeNull();
     expect(parse(leafRingArt('#5E6B3A'))).not.toBeNull();
+  });
+});
+
+describe('notFoundTarget (unknown deep links)', () => {
+  it('maps known names to their tab and everything else to Library', () => {
+    expect(notFoundTarget('/library', true)).toBe('/');
+    expect(notFoundTarget('/Library/', true)).toBe('/');
+    expect(notFoundTarget('/my-designs', true)).toBe('/favorites?segment=designs');
+    expect(notFoundTarget('/myhenna', true)).toBe('/my-henna');
+    expect(notFoundTarget('/nope/deeper?x=1', true)).toBe('/');
+    expect(notFoundTarget('', true)).toBe('/');
+    expect(notFoundTarget('/library', false)).toBe('/onboarding');
+    expect(notFoundTarget('/my-designs', false)).toBe('/onboarding');
   });
 });

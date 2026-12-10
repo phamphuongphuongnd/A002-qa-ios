@@ -46,6 +46,7 @@ import {
   slowCaptureNote,
   stepLabelParts,
   tipsToShow,
+  torchFailed,
 } from './model';
 import { dropTempFile, SaveResultSheet } from './SaveResultSheet';
 import { cleanupOnTraceOpen } from './cleanup';
@@ -478,6 +479,7 @@ export function TraceScreen() {
               zoom={zoom}
               keepAwake={settings.keepScreenOn}
               onStatus={setCamStatus}
+              onTorchError={() => torchFailed({ setTorch, hint: (m) => showHint(m, TOAST_MS) }, t('trace:s05.torchUnavailable'))}
               onCapabilities={setCaps}
               onViewSize={(s) => view.set(s)}
             />

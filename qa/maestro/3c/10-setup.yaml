@@ -1,0 +1,18 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-setup
+---
+# Fresh install sits behind the S-01 gate: the QA-only route dev/qa3c completes onboarding (like 3D's dev/sample).
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- openLink: hennatrace://dev/qa3c?auto=1
+- tapOn:
+    text: "Open"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:
+    visible:
+      id: "qa3c-ready"
+    timeout: 60000
+- takeScreenshot: 00-setup

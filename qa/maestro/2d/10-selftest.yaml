@@ -1,0 +1,44 @@
+appId: com.mandaglobalvn.hennatrace
+name: 2d-selftest
+---
+# Lane 2D on the iOS Simulator (no camera). Deep links show "Open in “Henna Trace”?" → tap Open.
+- launchApp:
+    clearState: true
+    permissions:
+      camera: unset
+# First screen may be Library or onboarding (dev changes) — just let the launch settle.
+- waitForAnimationToEnd:
+    timeout: 20000
+# 1) Camera permission not asked yet → the bench shows the permission state.
+- openLink: hennatrace://dev/camera
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Camera access: .*"
+    timeout: 30000
+- takeScreenshot: 2d_camera_permission
+# 2) Allowed, but the simulator has no camera → "No camera on this device (Camera is off)".
+- launchApp:
+    stopApp: true
+    permissions:
+      camera: allow
+- waitForAnimationToEnd:
+    timeout: 20000
+- openLink: hennatrace://dev/camera
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "No camera on this device.*"
+    timeout: 30000
+- takeScreenshot: 2d_camera_unavailable
+# 3) Camera-less self-test: drawn frames → MP4 (session, stateless + skip, cancel), line art, burn-in.
+- openLink: hennatrace://dev/timelapse?auto=1
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "2D self-test: (done|failed)"
+    timeout: 300000
+- takeScreenshot: 2d_selftest

@@ -88,15 +88,35 @@ export async function takePhoto(): Promise<PickOutcome> {
   }
 }
 
-/** Android may kill the app while the camera is open on a 3 GB phone: the photo comes back on the next start. */
-export async function pendingPhoto(): Promise<PickOutcome | null> {
+/**
+ * Android may stop the app while the camera or the photo picker is open (3 GB phone short of memory, a camera
+ * permission given "Only this time" revoked when the app leaves the screen): the image comes back on the next start.
+ * expo-image-picker hands it out once, so the root reads it at start (`hasPendingPhoto`, then opens S-07) and keeps
+ * it here until S-07 takes it (`pendingPhoto`).
+ */
+async function readPending(): Promise<PickOutcome | null> {
   try {
     const r = await ImagePicker.getPendingResultAsync();
-    if (!r || 'code' in r) return null;
-    return fromResult(r);
+    if (!r || 'code' in r || r.canceled) return null;
+    return await fromResult(r);
   } catch {
     return null;
   }
+}
+
+let startupPending: Promise<PickOutcome | null> | null = null;
+
+/** App start: is there an image the picker / camera returned after Android stopped the app? (read once, kept) */
+export async function hasPendingPhoto(): Promise<boolean> {
+  startupPending ??= readPending();
+  return (await startupPending) != null;
+}
+
+/** S-07 opened: the kept start-up image if any, else whatever the picker still holds. */
+export async function pendingPhoto(): Promise<PickOutcome | null> {
+  const kept = startupPending;
+  startupPending = null;
+  return kept ?? readPending();
 }
 
 export const rotate90 = (img: Picked) => save(ImageManipulator.manipulate(img.uri).rotate(90));

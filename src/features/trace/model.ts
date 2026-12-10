@@ -113,6 +113,15 @@ export function slowCaptureNote(snap: { requestedIntervalMs: number; intervalMs:
   return snap.intervalMs > snap.requestedIntervalMs ? String(Math.round(snap.intervalMs / 100) / 10) : null;
 }
 
+/**
+ * The torch failed (busy, overheated — HennaCamera onTorchError; the camera itself keeps running): the button goes back
+ * to off and the user is told once.
+ */
+export function torchFailed(ports: { setTorch: (on: boolean) => void; hint: (text: string) => void }, text: string): void {
+  ports.setTorch(false);
+  ports.hint(text);
+}
+
 // ---------------------------------------------------------------- design drawing
 
 /** Earlier steps at 50 % of the chosen opacity (§3.4); "All" / a one-step design: every step at the chosen opacity. */
