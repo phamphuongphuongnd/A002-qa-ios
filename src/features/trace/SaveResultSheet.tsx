@@ -31,6 +31,7 @@ export function dropTempFile(uri: string): void {
 
 export function SaveResultSheet({
   photo,
+  preview = null,
   designRef,
   designName,
   mode,
@@ -40,6 +41,8 @@ export function SaveResultSheet({
 }: {
   /** null = still being taken: the sheet opens at once (shutter → S-08 ≤ 1 s), the photo drops in when ready. */
   photo: string | null;
+  /** A small frame of the shot, shown until the full photo is there (Trace deletes it); Save still waits for `photo`. */
+  preview?: string | null;
   designRef: DesignRef | null;
   designName: string | null;
   mode: 'hand' | 'paper' | 'lightbox';
@@ -137,6 +140,11 @@ export function SaveResultSheet({
           >
             {photo ? (
               <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} />
+            ) : preview ? (
+              <>
+                <Image testID="photo-preview" source={{ uri: preview }} style={StyleSheet.absoluteFill} contentFit="cover" />
+                <ActivityIndicator testID="photo-pending" color="#FFFFFF" style={styles.pendingSmall} />
+              </>
             ) : (
               <ActivityIndicator testID="photo-pending" color={colors.inkMuted} style={StyleSheet.absoluteFill} />
             )}
@@ -175,6 +183,7 @@ function PhotoZoom({ uri, visible, onClose }: { uri: string; visible: boolean; o
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', gap: 14, alignItems: 'center' },
   thumb: { width: 72, height: 72, overflow: 'hidden' },
+  pendingSmall: { position: 'absolute', right: 4, bottom: 4 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'center' },
   zoomBg: { flex: 1, backgroundColor: '#000000' },
   zoomClose: { position: 'absolute', right: 12, width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },

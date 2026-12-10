@@ -50,6 +50,7 @@ import {
   torchFailed,
 } from './model';
 import { dropTempFile, SaveResultSheet } from './SaveResultSheet';
+import { captureWithPreview, PREVIEW_LONG_SIDE } from './capturePreview';
 import { cleanupOnTraceOpen } from './cleanup';
 import { CameraStatePanel, CoachMarks, MakingFailed, MakingVideo, SafetyCard, TraceMenu, type CameraPanel, type MenuItem } from './TracePanels';
 import { CaptureRow, FocusMark, LockLayer, OpacitySlider, Palette, PausedBanner, RecPill, RightColumn, StepRow, TopBar, TraceHint } from './TraceControls';
@@ -59,6 +60,13 @@ import { designSource, useTraceDesign } from './useTraceDesign';
 import { timelapseThumbFrame } from './timelapseThumb';
 import { useRememberedOverlay } from './useRememberedOverlay';
 import { useOnLeave } from './useOnLeave';
+
+/** S-08 preview frames live with the photos (cache/camera): the startup cleanup sweeps both. */
+function previewPath(id: number): string {
+  const dir = new Directory(Paths.cache, 'camera');
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  return `${plain(dir.uri).replace(/\/$/, '')}/preview-${Date.now()}-${id}.jpg`;
+}
 
 type Dialog = null | 'storage' | 'leave' | 'cancelMaking' | 'discardFailed' | 'limit';
 
@@ -139,7 +147,8 @@ export function TraceScreen() {
   const [focus, setFocus] = useState<{ x: number; y: number; locked: boolean } | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   /** S-08 open: `uri` null while the photo is still being taken (the sheet opens on the shutter tap, §3.6 ≤ 1 s). */
-  const [capture, setCapture] = useState<{ id: number; uri: string | null } | null>(null);
+  // uri: the full photo (null while it is being taken); preview: a small frame shown until it arrives (Android).
+  const [capture, setCapture] = useState<{ id: number; uri: string | null; preview?: string } | null>(null);
   const captureId = useRef(0);
   /** Id of the S-08 sheet on screen (0 = none): a photo that arrives after it closed is deleted. */
   const openCapture = useRef(0);
@@ -369,7 +378,8 @@ export function TraceScreen() {
   };
 
   const shoot = async () => {
-    if (shooting || !camera.current) return;
+    const cam = camera.current;
+    if (shooting || !cam) return;
     setShooting(true);
     flash.setValue(1);
     Animated.timing(flash, { toValue: 0, duration: CAPTURE_FLASH_MS, useNativeDriver: true }).start();
@@ -379,12 +389,28 @@ export function TraceScreen() {
     const id = ++captureId.current;
     openCapture.current = id;
     setCapture({ id, uri: null });
+    const designIn = settings.includeDesignInPhotos ? burnIn() : undefined;
     try {
-      const img = await camera.current.takePhoto({ overlay: settings.includeDesignInPhotos ? burnIn() : undefined, shutterSound: settings.shutterSound });
-      traceLog(`capture ${Date.now() - t0}ms ${img.width}x${img.height}`);
-      // closed (Retake / ✕ / Back) before the photo was ready: nobody will save it
-      if (openCapture.current === id) setCapture({ id, uri: img.uri });
-      else dropTempFile(img.uri);
+      await captureWithPreview({
+        // Android: a preview frame (PixelCopy, the timelapse path) is on S-08 long before the full photo.
+        preview:
+          // not while a timelapse runs: its frames use the same grab
+          caps?.frameSource === 'snapshot' && !recording
+            ? async () => (await cam.takeFrame({ path: previewPath(id), longSide: PREVIEW_LONG_SIDE, overlay: designIn })).uri
+            : undefined,
+        full: () => cam.takePhoto({ overlay: designIn, shutterSound: settings.shutterSound }),
+        // closed (Retake / ✕ / Back) before the photo was ready: nobody will save it
+        isOpen: () => openCapture.current === id,
+        showPreview: (uri) => setCapture((c) => (c && c.id === id && !c.uri ? { ...c, preview: uri } : c)),
+        showFull: (img) => {
+          traceLog(`capture ${Date.now() - t0}ms ${img.width}x${img.height}`);
+          setCapture({ id, uri: img.uri });
+        },
+        drop: dropTempFile,
+        log: (what, ms) => {
+          if (what === 'preview') traceLog(`capture preview ${ms}ms`);
+        },
+      });
     } catch {
       if (openCapture.current === id) closeCapture();
       showHint(t('trace:s05.photoFailed'), TOAST_MS);
@@ -674,6 +700,7 @@ export function TraceScreen() {
         <SaveResultSheet
           key={capture.id}
           photo={capture.uri}
+          preview={capture.preview ?? null}
           designRef={ref}
           designName={name}
           mode={mode}
