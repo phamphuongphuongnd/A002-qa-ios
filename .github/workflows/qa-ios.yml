@@ -204,6 +204,8 @@ jobs:
       # or the app crashed in any lane; the evidence is uploaded either way.
       - name: Maestro lane flows (qa/maestro/<lane>; dev = every lane)
         if: env.QA_RUN_LANES != ''
+        # Below the job limit, so the evidence upload still runs when the lanes overrun.
+        timeout-minutes: ${{ github.ref_name == 'qa-ios/dev' && 150 || 70 }}
         env:
           DEVICE: ${{ inputs.device || 'iPhone 16' }}
           FLOW_TIMEOUT: '900'
@@ -224,6 +226,20 @@ jobs:
             { cat "$BASE"/*/summary.txt 2>/dev/null; echo "dev: lanes $QA_RUN_LANES · failed:${FAILED:- none}"; } | tee "$BASE/summary.txt"
           fi
           if [ -n "$FAILED" ]; then echo "::error::lanes failed:$FAILED"; exit 1; fi
+
+      # Slow connections: summaries, log tails, failure texts and every picture as a ≤ 480 px JPEG (a few MB), uploaded
+      # before the full evidence so it is there even when that upload is slow.
+      - name: Small evidence (summaries + small JPEGs)
+        if: always()
+        run: bash qa/small-evidence.sh out small
+
+      - name: Upload small evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ios-small-${{ github.run_number }}
+          path: small
+          retention-days: 7
 
       - name: Upload smoke evidence
         if: always()

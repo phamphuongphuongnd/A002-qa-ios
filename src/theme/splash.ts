@@ -14,7 +14,14 @@ export function keepSplash(): void {
   if (kept) return;
   kept = true;
   SplashScreen.preventAutoHideAsync().catch(() => {});
+  // No fade: the first screen is already drawn under the splash when it hides, so it can go at once (A13 release: the
+  // 200 ms fade showed the cards 0.28–0.32 s later). Android 12+ no longer runs this fade at all — the system removes
+  // its splash itself (plugins/withSplashNoHandover.js); it still applies to Android 11 and older, and to iOS.
+  SplashScreen.setOptions({ duration: SPLASH_FADE_MS, fade: false });
 }
+
+/** Splash fade-out after the hide: none. */
+export const SPLASH_FADE_MS = 0;
 
 export function hideSplash(): void {
   if (hidden) return;

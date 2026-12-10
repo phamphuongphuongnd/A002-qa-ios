@@ -98,25 +98,27 @@ name: 3b-browse
     visible: "Trace any picture"
     timeout: 10000
 - takeScreenshot: 3b_s10_mine_empty
-- openLink: hennatrace://settings/how-to-trace
-# iOS asks "Open in “Henna Trace”?" a moment after openLink: wait for the prompt OR the screen, then tap Open if shown.
-- extendedWaitUntil:
-    visible: "Open|Replay onboarding"
+# S-15 / S-16 through Settings, not openLink: after the iOS "Open in “Henna Trace”?" prompt Maestro saw none of the
+# app's elements for 15 s although the screen was up (run 48475720535, also 2D / 3D lanes). Rows by testID (ListRow).
+- tapOn: "Settings, tab, 4 of 4|Settings"
+- scrollUntilVisible:
+    element:
+      id: "row-how-to"
     timeout: 15000
 - tapOn:
-    text: "Open"
-    optional: true
+    id: "row-how-to"
 - extendedWaitUntil:
-    visible: "Replay onboarding"
+    visible:
+      id: "replay-onboarding"
     timeout: 15000
 - takeScreenshot: 3b_s15_how
-- openLink: hennatrace://settings/safety
-- extendedWaitUntil:
-    visible: "Open|Use natural henna.*"
+- tapOn: "Back"
+- scrollUntilVisible:
+    element:
+      id: "row-safety"
     timeout: 15000
 - tapOn:
-    text: "Open"
-    optional: true
+    id: "row-safety"
 - extendedWaitUntil:
     visible: "Use natural henna.*"
     timeout: 15000

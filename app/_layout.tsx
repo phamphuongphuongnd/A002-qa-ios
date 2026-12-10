@@ -49,8 +49,9 @@ export default function RootLayout() {
     ensureMigrated().then(
       async () => {
         perfMark('migrated');
-        // A restore killed half-way is finished or rolled back before any screen reads the data (2C); ~1 ms when
-        // there is nothing to recover. Its own failure must not keep the app shut: housekeeping retries it later.
+        // A restore killed half-way is finished or rolled back before any screen reads the data (2C); one listing of
+        // the document folder when there is nothing to recover. Its own failure must not keep the app shut:
+        // housekeeping retries it later.
         await runStartupRecovery().catch(() => {});
         perfMark('recovered');
         setDbState('ready');
@@ -64,6 +65,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     const id = setTimeout(firstScreenSettled, FALLBACK_MS);
+    // Not delayed further (e.g. an idle callback): the trace-cache clean-up must run before a recording can start.
     const cancel = afterFirstScreen(() => void runStartupHousekeeping());
     return () => {
       clearTimeout(id);

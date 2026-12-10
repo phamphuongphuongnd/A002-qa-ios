@@ -13,6 +13,7 @@ import { Button, Icon, Note, TextButton, Txt, type IconName } from '@/ui';
 import { Dots } from './detailParts';
 import { leafRingArt, onboardingPhoneArt } from './illustrations';
 import { MarkupArt } from './art';
+import { onboardingBack } from './model';
 import { LinkButton } from './parts';
 import { useOnboarded } from './useOnboarded';
 import { push } from './nav';
@@ -51,17 +52,19 @@ export function OnboardingScreen() {
     if (finishing && onboarded) router.replace(routes.library());
   }, [finishing, onboarded]);
 
-  // Android Back: previous page first.
+  // Android Back: previous page first; page 1 of the first open closes the app (product.md §4).
   useFocusEffect(
     useCallback(() => {
       const sub = BackHandler.addEventListener('hardwareBackPress', () => {
-        if (page === 0) return false;
-        goTo(page - 1);
+        const action = onboardingBack(page, firstOpen);
+        if (action === 'stack') return false;
+        if (action === 'exit') BackHandler.exitApp();
+        else goTo(page - 1);
         return true;
       });
       return () => sub.remove();
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [page, width]),
+    }, [page, width, firstOpen]),
   );
 
   const last = page === PAGES - 1;
@@ -206,3 +209,4 @@ const styles = StyleSheet.create({
   li: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
   disc48: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
 });
+

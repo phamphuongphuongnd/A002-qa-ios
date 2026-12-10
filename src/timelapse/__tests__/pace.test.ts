@@ -31,6 +31,13 @@ describe('pace', () => {
     expect(a).toBeLessThan(210);
   });
 
+  test('a video encoded while recording: only the queued frames are left', () => {
+    // Stop with 600 frames, 590 already encoded: 10 × 150 ms, not 600 × 150 ms.
+    expect(encodeRemainingMs({ frames: 600, progress: 590 / 600, elapsedMs: 0, msPerFrame: 150, startProgress: 590 / 600 })).toBe(1500);
+    // Measured rate counts from where it started (1 % in 1 s → 1 s left), not from 0.
+    expect(encodeRemainingMs({ frames: 600, progress: 0.94, elapsedMs: 1000, msPerFrame: 150, startProgress: 0.88 })).toBe(1000);
+  });
+
   test('encode estimates', () => {
     expect(estimateEncodeMs(3600, 150)).toBe(540_000);
     // Before progress moves: frames × speed minus time spent.
@@ -47,7 +54,7 @@ function harness(grabMs: () => number, encodeMs = 0) {
   let now = 0;
   const timers: { ms: number; fn: () => void; next: number; on: boolean }[] = [];
   let progress: ((p: number) => void) | null = null;
-  let releaseEncode: (() => void) | null = null;
+  let releaseEncode: ((extra?: Partial<EncodeResult>) => void) | null = null;
   const nativeFrames: string[] = [];
   const result = (): EncodeResult => ({ path: '/o.mp4', durationMs: 0, frames: nativeFrames.length, width: 576, height: 1280, skipped: 0 });
   const deps: RecorderDeps = {
@@ -74,9 +81,9 @@ function harness(grabMs: () => number, encodeMs = 0) {
       addFrame: (p) => nativeFrames.push(p),
       finish: () =>
         new Promise<EncodeResult>((res) => {
-          releaseEncode = () => {
+          releaseEncode = (extra) => {
             now += encodeMs;
-            res(result());
+            res({ ...result(), ...extra });
           };
         }),
       encode: async () => result(),
@@ -108,7 +115,7 @@ function harness(grabMs: () => number, encodeMs = 0) {
     setNow: (n: number) => (now = n),
     getNow: () => now,
     progress: (p: number) => progress?.(p),
-    releaseEncode: () => releaseEncode?.(),
+    releaseEncode: (extra?: Partial<EncodeResult>) => releaseEncode?.(extra),
   };
 }
 
@@ -163,5 +170,25 @@ describe('recorder pacing', () => {
     await h.advance(10_000);
     const f2 = h.r.snapshot.frames;
     expect(h.r.encodeEstimateMs).toBe(Math.round((f2 * 40_000) / frames));
+  });
+
+  test('stop after frames were encoded while recording: ETA from the queued rest, speed not learned', async () => {
+    const h = harness(() => 100, 1_000);
+    h.r.start();
+    await h.advance(20_000);
+    const frames = h.r.snapshot.frames;
+    const perFrame = h.r.encodeEstimateMs / frames;
+    const done = h.r.stop();
+    await h.flush();
+    h.progress(0.95); // native: 95 % already encoded while recording
+    expect(h.r.snapshot.etaMs).toBe(Math.round(frames * 0.05 * perFrame));
+    h.releaseEncode({ streamed: true });
+    await done;
+    expect(h.r.snapshot.state).toBe('done');
+    // A ~1 s close of a streamed video says nothing about the encode speed: the estimate per frame is unchanged.
+    h.r.discard();
+    h.r.start();
+    await h.advance(10_000);
+    expect(h.r.encodeEstimateMs / h.r.snapshot.frames).toBeCloseTo(perFrame, 5);
   });
 });

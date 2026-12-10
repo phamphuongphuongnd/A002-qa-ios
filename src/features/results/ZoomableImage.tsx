@@ -20,15 +20,20 @@ export function clampOffset(offset: number, size: number, scale: number): number
 
 export function ZoomableImage({
   uri,
+  thumbUri,
   width,
   height,
   onZoomedChange,
+  onPainted,
   accessibilityLabel,
 }: {
   uri: string;
+  /** The result's 512 px thumbnail: on screen at once (a few ms to decode), the photo drawn over it when ready. */
+  thumbUri?: string | null;
   width: number;
   height: number;
   onZoomedChange?: (zoomed: boolean) => void;
+  onPainted?: (which: 'thumb' | 'photo') => void;
   accessibilityLabel?: string;
 }) {
   const scale = useSharedValue(1);
@@ -96,7 +101,11 @@ export function ZoomableImage({
     <GestureDetector gesture={gesture}>
       <Animated.View style={[{ width, height }, styles.clip]} accessible accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
         <Animated.View style={[StyleSheet.absoluteFill, style]}>
-          <Image source={{ uri }} recyclingKey={uri} style={StyleSheet.absoluteFill} contentFit="contain" transition={0} />
+          {thumbUri ? (
+            <Image source={{ uri: thumbUri }} recyclingKey={thumbUri} style={StyleSheet.absoluteFill} contentFit="contain" transition={0} onDisplay={() => onPainted?.('thumb')} />
+          ) : null}
+          {/* Decoded at the frame's size (expo-image downsamples to the view), so zooming draws from that bitmap as before. */}
+          <Image source={{ uri }} recyclingKey={uri} style={StyleSheet.absoluteFill} contentFit="contain" transition={0} onDisplay={() => onPainted?.('photo')} />
         </Animated.View>
       </Animated.View>
     </GestureDetector>

@@ -99,6 +99,7 @@
       "confirm": "Stop & leave"
     },
     "noTimelapse": "Timelapse isn't available in this build",
+    "tooShort": "Too short — record at least a second",
     "photoFailed": "Couldn't take the photo. Try again.",
     "torchUnavailable": "Flash isn't available right now",
     "toastSaved": "Saved to My henna",

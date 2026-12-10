@@ -18,6 +18,11 @@ name: 3d-actions
     timeout: 8000
 - tapOn:
     text: "Save to Photos"
+# The add-only alert can come a few seconds after the tap (an optional tap does not wait for it): wait for the alert
+# or the result first. Toasts: "Saved to Photos" / "Can't save…" (both end the wait; the next step tells which).
+- extendedWaitUntil:
+    visible: "Allow.*|Saved.*|.*Photos.*"
+    timeout: 20000
 - tapOn:
     text: "Allow.*"
     optional: true

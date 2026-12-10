@@ -5,7 +5,10 @@ name: 3c-setup
 - launchApp
 - waitForAnimationToEnd:
     timeout: 20000
-- openLink: hennatrace://dev/qa3c?auto=1
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://dev/qa3c?auto=1
 - tapOn:
     text: "Open"
     optional: true

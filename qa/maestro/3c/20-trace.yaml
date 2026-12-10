@@ -5,7 +5,10 @@ name: 3c-trace-light
 - launchApp
 - waitForAnimationToEnd:
     timeout: 20000
-- openLink: hennatrace://trace?design=catalog:palm-lotus-01&mode=hand
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://trace?design=catalog:palm-lotus-01&mode=hand
 - tapOn:
     text: "Open"
     optional: true
@@ -48,7 +51,10 @@ name: 3c-trace-light
 - tapOn:
     point: "50%,40%"
 - takeScreenshot: s06-c-locked-light
-- openLink: hennatrace://lightbox?design=catalog:back-paisley-01
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://lightbox?design=catalog:back-paisley-01
 - tapOn:
     text: "Open"
     optional: true

@@ -2,6 +2,7 @@ import { Image } from 'expo-image';
 import { useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 
+import { usePrewarmCamera } from '@/camera/prewarm';
 import type { DrawingHand } from '@/db/repos/settings';
 import type { ResultRow } from '@/db/types';
 import { formatDuration } from '@/domain/results';
@@ -15,10 +16,12 @@ import { Button, Icon, Txt } from '@/ui';
 import { useMenu, type MenuAnchor } from './PopupMenu';
 import { SectionHeader } from './parts';
 import { push } from './nav';
+import { markResultTap } from '../results/openTiming';
 
 /** The 3 ways to draw (S-04 / S-04b): Trace on hand (main) · Practice on paper · Lightbox (no camera). */
 export function TraceActions({ design }: { design: DesignRef }) {
   const { space } = useTheme();
+  usePrewarmCamera(); // 2D: start the camera library while S-04 is shown (no camera opened) → S-05 opens faster
   return (
     <View style={{ paddingHorizontal: space[4], paddingTop: space[5], gap: space[2] }}>
       <Button testID="trace-hand" label={t('library:s04.traceHand')} icon="hand" block onPress={() => push(routes.trace(design, { mode: 'hand' }))} />
@@ -103,7 +106,10 @@ function ResultThumb({ r }: { r: ResultRow }) {
   return (
     <Pressable
       testID={`result-${r.id}`}
-      onPress={() => push(routes.result(r.id))}
+      onPress={() => {
+        markResultTap();
+        push(routes.result(r.id));
+      }}
       accessibilityRole="button"
       accessibilityLabel={label}
       style={({ pressed }) => [styles.thumb, { borderRadius: radius.md, backgroundColor: colors.paperSunken, opacity: pressed ? 0.8 : 1 }]}

@@ -10,6 +10,8 @@ export type TimelapseResult = {
   width: number;
   height: number;
   skipped: number;
+  /** true = finish() closed the video encoded while recording; false = all frames were encoded at the end. */
+  streamed?: boolean;
   /** iOS only, diagnostics: ms spent decoding, drawing (incl. encoder wait), waiting for the encoder, finishing. */
   timing?: { loadMs: number; drawMs: number; waitMs: number; finishMs: number };
 };
@@ -35,8 +37,12 @@ export type TimelapseProgress = { progress: number; frames: number; total: numbe
  * be retried.
  */
 export interface HennaTimelapseNative {
-  /** New session: creates `dir`, clears the frame list. Throws while an encode is running. */
-  start(dir: string): void;
+  /**
+   * New session: creates `dir`, clears the frame list. Throws while an encode is running. With `fps` + `longSide`
+   * (the values finish() will get) each added frame is encoded in the background while recording, so finish() only
+   * closes the file; without them (or if that stream fails) finish() encodes every frame at the end.
+   */
+  start(dir: string, fps?: number, longSide?: number): void;
   /** Appends a JPEG to the session; returns the frame count. */
   addFrame(jpegPath: string): number;
   frameCount(): number;
@@ -45,6 +51,8 @@ export interface HennaTimelapseNative {
   cancel(): void;
   /** Forget the session's frame list. */
   reset(): void;
+  /** Frames the live stream has encoded so far (diagnostics); -1 = no stream or it failed. */
+  streamedFrames?(): number;
   /** Encodes the session's frames. Long side ≤ longSide (no upscale), sides rounded to multiples of 16. */
   finish(outPath: string, fps: number, longSide: number): Promise<TimelapseResult>;
   /** Stateless encode of the given files (frames recovered after the app was killed). */

@@ -22,6 +22,7 @@ import { Chip, ChipRow, EmptyState, Icon, RadioRow, Sheet, Txt } from '@/ui';
 import { BigTitle, COLUMN_MAX, TabPage } from '../settings/AppBar';
 import { CatalogArt } from './DesignArt';
 import { dayLabel, monthLabel, occasionLabel } from './labels';
+import { markResultTap } from './openTiming';
 
 const GAP = 3;
 const PAD = 16;
@@ -106,7 +107,10 @@ export function MyHennaView({ results }: { results: ResultRow[] }) {
           ) : (
             <View style={[styles.cells, { gap: GAP, marginBottom: GAP }]}>
               {item.items.map((r) => (
-                <Cell key={r.id} r={r} size={cell} onPress={() => router.push(routes.result(r.id))} />
+                <Cell key={r.id} r={r} size={cell} onPress={() => {
+                    markResultTap();
+                    router.push(routes.result(r.id));
+                  }} />
               ))}
             </View>
           )

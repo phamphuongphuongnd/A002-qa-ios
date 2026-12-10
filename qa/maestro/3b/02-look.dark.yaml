@@ -8,7 +8,10 @@ name: 3b-look-dark
     visible: "Henna Trace"
     timeout: 60000
 - takeScreenshot: dark_s02
-- openLink: hennatrace://pattern/palm-bridal-01
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://pattern/palm-bridal-01
 - extendedWaitUntil:
     visible: "Open|Royal Bridal Mandala"
     timeout: 15000

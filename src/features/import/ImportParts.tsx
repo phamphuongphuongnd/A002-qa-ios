@@ -90,6 +90,8 @@ const HANDLE = 44;
 
 export function CropFrame({
   uri,
+  imageKey,
+  onPainted,
   frame,
   area,
   rect,
@@ -97,6 +99,10 @@ export function CropFrame({
   onChange,
 }: {
   uri: string;
+  /** Same key → a new `uri` (preview → full picture) replaces the old one without a blank frame. */
+  imageKey?: string;
+  /** The picture is on screen (expo-image onDisplay). */
+  onPainted?: (uri: string) => void;
   /** Size of the dark frame the picture is fitted in. */
   frame: { w: number; h: number };
   /** Where the picture sits in the frame. */
@@ -118,7 +124,13 @@ export function CropFrame({
   const dim = withAlpha('#000000', 0.5);
   return (
     <View style={[{ width: frame.w, height: frame.h }, styles.frame]} accessible accessibilityLabel={t('results:s07.cropArea')}>
-      <Image source={{ uri }} style={{ position: 'absolute', left: area.x, top: area.y, width: area.w, height: area.h }} contentFit="fill" recyclingKey={uri} />
+      <Image
+        source={{ uri }}
+        style={{ position: 'absolute', left: area.x, top: area.y, width: area.w, height: area.h }}
+        contentFit="fill"
+        recyclingKey={imageKey ?? uri}
+        onDisplay={onPainted ? () => onPainted(uri) : undefined}
+      />
       {/* Dimmed outside the crop. */}
       <View pointerEvents="none" style={[styles.abs, { left: 0, top: 0, right: 0, height: rect.y, backgroundColor: dim }]} />
       <View pointerEvents="none" style={[styles.abs, { left: 0, top: rect.y + rect.h, right: 0, bottom: 0, backgroundColor: dim }]} />

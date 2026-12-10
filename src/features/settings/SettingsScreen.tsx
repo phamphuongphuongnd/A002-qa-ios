@@ -117,8 +117,8 @@ export function SettingsScreen() {
 
         <GroupLabel>{t('settings:s13.help')}</GroupLabel>
         <ListGroup>
-          <ListRow icon="help" title={t('settings:s13.howTo')} chevron onPress={() => router.push(routes.howToTrace())} />
-          <ListRow icon="shield" title={t('settings:s13.safety')} chevron onPress={() => router.push(routes.safety())} />
+          <ListRow icon="help" title={t('settings:s13.howTo')} chevron onPress={() => router.push(routes.howToTrace())} testID="row-how-to" />
+          <ListRow icon="shield" title={t('settings:s13.safety')} chevron onPress={() => router.push(routes.safety())} testID="row-safety" />
           <ListRow icon="tag" title={t('settings:s13.credits')} chevron onPress={() => router.push(routes.credits())} testID="row-credits" />
           <ListRow icon="info" title={t('settings:s13.about')} chevron onPress={() => router.push(routes.about())} testID="row-about" />
         </ListGroup>

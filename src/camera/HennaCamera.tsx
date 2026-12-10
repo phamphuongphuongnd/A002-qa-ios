@@ -18,8 +18,9 @@ import { renderOverlayImage, renderOverlayRGBA, type OverlayRenderInput } from '
 
 import { HennaTimelapse } from '../../modules/henna-timelapse';
 
-import { classifyCameraError, isBenignCameraError, isTorchError, retryDelayMs } from './errors';
+import { classifyCameraError, isBenignCameraError, isTorchError, isTorchNotApplied, retryDelayMs } from './errors';
 import { overlayKey } from './frameOverlay';
+import { prewarmedAt } from './prewarm';
 import { fitLongSide, jpegQuality100, PHOTO_JPEG_QUALITY, PHOTO_MAX_LONG_SIDE } from './size';
 import { neutralZoomFor, zoomPresets, type ZoomPreset } from './zoom';
 
@@ -87,6 +88,9 @@ export type HennaCameraProps = {
 };
 
 const KEEP_AWAKE_TAG = 'henna-camera';
+
+/** Bench builds (EXPO_PUBLIC_DEV_BENCH=1) log where the camera's start time goes: logcat "[camera] open …". */
+const BENCH = __DEV__ || process.env.EXPO_PUBLIC_DEV_BENCH === '1';
 /** Timelapse frames are re-encoded into H.264: 85 is plenty and keeps the JPEG step short. */
 const FRAME_JPEG_QUALITY = 85;
 
@@ -144,6 +148,15 @@ export function HennaCamera({
   ref,
 }: HennaCameraProps) {
   const device = useCameraDevice('back');
+  // Bench timing: mount → device known → camera running (first start of this mount only).
+  const openMarks = useRef<{ mount: number; device: number | null; logged: boolean }>({ mount: 0, device: null, logged: false });
+  useEffect(() => {
+    if (BENCH) openMarks.current.mount = Date.now();
+  }, []);
+  const benchHasDevice = device != null;
+  useEffect(() => {
+    if (BENCH && benchHasDevice && openMarks.current.device == null) openMarks.current.device = Date.now();
+  }, [benchHasDevice]);
   const appActive = useAppActive();
   // Backing off after "camera busy / failed" (errors.ts retryDelayMs): the session is off while resting.
   const [resting, setResting] = useState(false);
@@ -381,29 +394,24 @@ export function HennaCamera({
     [onViewSize],
   );
 
-  // When the torch prop last changed: a torch failure arrives through the same onError as camera failures.
-  const torchChangedAt = useRef<number | null>(null);
-  useEffect(() => {
-    torchChangedAt.current = Date.now();
-  }, [torch]);
-
   const onError = useCallback(
     (err: Error) => {
-      // Zoom / torch set while the session is (re)starting: CameraX cancels it — harmless, the prop is re-applied.
+      // Zoom set while the session is (re)starting: CameraX cancels it — harmless, the prop is re-applied.
       if (isBenignCameraError(err.message)) return;
-      const since = torchChangedAt.current == null ? null : Date.now() - torchChangedAt.current;
-      // The time window only counts while the torch is meant to be on (switching it off can't strand the user).
-      if (isTorchError(err.message, torch ? since : null)) {
+      console.warn('[camera] error:', err.message);
+      // Only if VisionCamera ever reports the torch here; the torch command's own failures are caught below.
+      if (isTorchError(err.message)) {
         onTorchError?.(err.message);
         return;
       }
       onStatus?.(classifyCameraError(err.message), err.message);
       rest();
     },
-    [onStatus, onTorchError, torch, rest],
+    [onStatus, onTorchError, rest],
   );
   const onInterruption = useCallback(
     (reason: InterruptionReason) => {
+      console.warn('[camera] interrupted:', String(reason));
       onStatus?.('busy', String(reason));
       rest();
     },
@@ -412,15 +420,48 @@ export function HennaCamera({
   // Running = the camera device is OPEN. "Interruption ended" also fires when the session merely CLOSED after the
   // error (emulator with the camera HAL stopped): that must not count as running nor reset the back-off.
   const running = useRef(false);
+  const [sessionRunning, setSessionRunning] = useState(false);
   const onStarted = useCallback(() => {
+    const m = openMarks.current;
+    if (BENCH && !m.logged) {
+      m.logged = true;
+      const pre = prewarmedAt == null ? 'no' : `${m.mount - prewarmedAt}ms before`;
+      console.log(`[camera] open device +${(m.device ?? m.mount) - m.mount}ms running +${Date.now() - m.mount}ms (prewarm ${pre})`);
+    }
     running.current = true;
+    setSessionRunning(true);
     retry.current.attempt = 0;
     retry.current.resuming = false;
     onStatus?.('running');
   }, [onStatus]);
   const onStopped = useCallback(() => {
     running.current = false;
+    setSessionRunning(false);
   }, []);
+
+  // The torch, applied here (not the torchMode prop) so that ONLY the torch command's own failure counts as a torch
+  // failure — an unrelated camera error must neither switch it off nor be blamed on it. Re-applied on every start
+  // (the torch goes off with the session).
+  const wantTorch = torch && device?.hasTorch === true;
+  const torchErrorRef = useRef(onTorchError);
+  useEffect(() => {
+    torchErrorRef.current = onTorchError;
+  });
+  useEffect(() => {
+    if (!sessionRunning) return;
+    const controller = camera.current?.controller;
+    if (!controller) return;
+    let current = true;
+    controller.setTorchMode(wantTorch ? 'on' : 'off').catch((e: unknown) => {
+      const message = e instanceof Error ? e.message : String(e);
+      if (!current || isTorchNotApplied(message)) return;
+      console.warn('[camera] torch failed:', message);
+      if (wantTorch) torchErrorRef.current?.(message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [wantTorch, sessionRunning]);
   const onInterruptionEnded = useCallback(() => {
     if (running.current) onStatus?.('running');
   }, [onStatus]);
@@ -434,7 +475,6 @@ export function HennaCamera({
           device={device}
           isActive={isActive}
           outputs={[photoOutput]}
-          torchMode={torch && device.hasTorch ? 'on' : 'off'}
           zoom={zoom}
           resizeMode="cover"
           mirrorMode="off"

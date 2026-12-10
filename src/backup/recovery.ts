@@ -44,6 +44,29 @@ async function readJournal(files: BackupFiles): Promise<RestoreJournal | null> {
   }
 }
 
+/** What a restore leaves in the document folder until it finished or was rolled back (journal, folders). */
+export const RESTORE_LEFTOVERS: readonly string[] = [RESTORE_JOURNAL, RESTORE_OLD, RESTORE_STAGING];
+
+/** `names`: the entries of the document folder. None of them a restore leftover ⇒ nothing to recover. */
+export function hasRestoreLeftovers(names: Iterable<string>): boolean {
+  for (const n of names) if (RESTORE_LEFTOVERS.includes(n)) return true;
+  return false;
+}
+
+/**
+ * App start (cold start 2026-12-10): `leftovers()` — ONE listing of the document folder on the phone — decides whether
+ * `recoverInterruptedRestore` (and the backup code it needs) runs at all. A failing check counts as "maybe": recover.
+ */
+export async function recoverIfLeftovers(deps: { db: AppDb; files: BackupFiles }, leftovers: () => boolean): Promise<RecoveryOutcome> {
+  let maybe = true;
+  try {
+    maybe = leftovers();
+  } catch {
+    // keep `maybe`
+  }
+  return maybe ? recoverInterruptedRestore(deps) : 'nothing';
+}
+
 const has = (files: BackupFiles, dir: string) => files.list(dir).length > 0;
 
 /** Call once at app start (after migrations, before screens read photos / before `cleanUpOnStart`). Never throws. */
@@ -53,7 +76,13 @@ export async function recoverInterruptedRestore(deps: { db: AppDb; files: Backup
     const journalFile = files.exists(RESTORE_JOURNAL);
     const oldLeft = BACKUP_ROOTS.some((r) => has(files, `${RESTORE_OLD}/${r}`));
     if (!journalFile && !oldLeft) {
-      if (!has(files, RESTORE_STAGING)) return 'nothing';
+      if (!has(files, RESTORE_STAGING)) {
+        // Empty restore folders (no journal, no file in them) mean nothing; removed so the next start's
+        // `hasRestoreLeftovers` check finds nothing and skips this function.
+        files.deleteDir(RESTORE_OLD);
+        files.deleteDir(RESTORE_STAGING);
+        return 'nothing';
+      }
       files.deleteDir(RESTORE_STAGING);
       return 'staging_removed';
     }

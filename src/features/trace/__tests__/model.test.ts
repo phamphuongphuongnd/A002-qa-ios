@@ -26,6 +26,7 @@ import {
   slowCaptureNote,
   stepLabelParts,
   stepView,
+  stoppedTooShort,
   tipsToShow,
   torchFailed,
   UNLOCK_HOLD_MS,
@@ -178,6 +179,29 @@ describe('recording phases on S-05 (§3.8)', () => {
     setFail(false);
     const again = await r.retry();
     expect(recordingPhase(again)).toBe('done');
+  });
+
+  it('Stop before the first frame (< 1 interval) = too short: no "Couldn’t make the video" panel, no Try again, idle', async () => {
+    const { r } = recorder();
+    r.start();
+    const s = await r.stop();
+    expect(s.error).toBe('no-frames');
+    expect(stoppedTooShort(s)).toBe(true);
+    expect(recordingPhase(s)).toBe('idle');
+    r.discard();
+    expect(r.snapshot.state).toBe('idle');
+    expect(r.snapshot.result).toBeNull();
+    expect(r.frameFiles).toHaveLength(0);
+    expect(t('trace:s05.tooShort')).toBe('Too short — record at least a second');
+  });
+
+  it('other encode errors are not "too short": the failed panel + Try again stay', async () => {
+    const { r, tick } = recorder({ fail: true });
+    r.start();
+    await tick(2);
+    const s = await r.stop();
+    expect(stoppedTooShort(s)).toBe(false);
+    expect(recordingPhase(s)).toBe('failed');
   });
 
   it('Cancel while making = the whole timelapse is dropped, back to idle', async () => {

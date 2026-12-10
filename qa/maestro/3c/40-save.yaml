@@ -6,7 +6,10 @@ name: 3c-results-save
 - launchApp
 - waitForAnimationToEnd:
     timeout: 20000
-- openLink: hennatrace://save-result?photo=__QA__%2Fphoto-save.jpg&design=catalog:palm-lotus-01
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://save-result?photo=__QA__%2Fphoto-save.jpg&design=catalog:palm-lotus-01
 - tapOn:
     text: "Open"
     optional: true
@@ -32,7 +35,10 @@ name: 3c-results-save
 - waitForAnimationToEnd:
     timeout: 6000
 - takeScreenshot: s08-c-saved
-- openLink: hennatrace://timelapse?video=__QA__%2Fvideo-save.mp4&design=catalog:palm-lotus-01
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://timelapse?video=__QA__%2Fvideo-save.mp4&design=catalog:palm-lotus-01
 - tapOn:
     text: "Open"
     optional: true
@@ -46,7 +52,10 @@ name: 3c-results-save
     id: "timelapse-save"
 - waitForAnimationToEnd:
     timeout: 6000
-- openLink: hennatrace://my-henna
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://my-henna
 - tapOn:
     text: "Open"
     optional: true

@@ -14,7 +14,7 @@ import { DEVICE_LOCAL_SETTINGS } from '@/db/repos/settings';
 import { loadTestSample } from '@/sample/testing';
 import { SAMPLE_NOW } from '@/sample/sampleData';
 
-import { recoverInterruptedRestore } from '../recovery';
+import { hasRestoreLeftovers, recoverIfLeftovers, recoverInterruptedRestore } from '../recovery';
 import { buildBackup, openBackup, restoreBackup } from '../service';
 import { backupFilesOf, memOutputs, memSource, testRng } from '../testing/fakes';
 
@@ -25,6 +25,8 @@ const appRows = (db: TestDeps['db']) => {
 };
 const appFiles = (deps: TestDeps) => new Map([...deps.files.files].filter(([p]) => /^(designs|results)\//.test(p)));
 const leftovers = (deps: TestDeps) => [...deps.files.files.keys()].filter((p) => /^restore-/.test(p));
+/** The document folder's entries (the fake keeps files only: a folder exists while it has a file). */
+const topNames = (deps: TestDeps) => new Set([...deps.files.files.keys()].map((p) => p.split('/')[0]!));
 
 async function setup() {
   const src = makeTestDeps({ now: SAMPLE_NOW });
@@ -79,11 +81,13 @@ describe('restore killed at any step → the next start makes the phone consiste
       for (let m = 1; m < 50; m++) {
         const io = backupFilesOf(t.files);
         io.crashAtOp = m;
-        await recoverInterruptedRestore({ db: t.db, files: io });
+        // The app start's path: one listing of the document folder decides whether the recovery runs.
+        await recoverIfLeftovers({ db: t.db, files: io }, () => hasRestoreLeftovers(topNames(t)));
         if (io.ops < m) break; // this recovery finished without reaching its crash point
       }
       const outcome = await recoverInterruptedRestore({ db: t.db, files: backupFilesOf(t.files) });
       expect(outcome).toBe('nothing'); // already consistent
+      expect(hasRestoreLeftovers(topNames(t))).toBe(false); // the next start skips the recovery
 
       expect(leftovers(t)).toEqual([]);
       const isOld = JSON.stringify(dumpAll(t.db)) === JSON.stringify(oldRows);
@@ -127,5 +131,33 @@ describe('restore killed at any step → the next start makes the phone consiste
     t.files.files.set('results/r-stray.jpg', new Uint8Array([1]));
     expect(cleanUpOnStart({ db: t.db, files: t.files }).orphans).toBe(0);
     expect(t.files.exists('results/r-stray.jpg')).toBe(true);
+  });
+});
+
+describe('app start: the recovery only runs when the document folder has a restore leftover (cold start 2026-12-10)', () => {
+  it('hasRestoreLeftovers looks at the folder names only', () => {
+    expect(hasRestoreLeftovers([])).toBe(false);
+    expect(hasRestoreLeftovers(['SQLite', 'designs', 'results', 'timelapse-tmp', 'incoming'])).toBe(false);
+    for (const n of ['restore-journal.json', 'restore-old', 'restore-staging']) expect(hasRestoreLeftovers(['designs', n])).toBe(true);
+    expect(hasRestoreLeftovers(['restore-old-not', 'restore'])).toBe(false);
+  });
+
+  it('nothing left: not a single file operation; a check that throws counts as "maybe" and recovers', async () => {
+    const { file } = await setup();
+    const { t, oldRows } = await target();
+    const used: string[] = [];
+    const io = backupFilesOf(t.files);
+    const watched = new Proxy(io, { get: (o, k) => (typeof o[k as keyof typeof o] === 'function' && used.push(String(k)), o[k as keyof typeof o]) });
+    expect(await recoverIfLeftovers({ db: t.db, files: watched }, () => false)).toBe('nothing');
+    expect(used).toEqual([]); // not even a list / exists
+
+    const run = await restoreKilledAt(t, file, 4); // staged pieces left
+    expect(run.crashed).toBe(true);
+    const outcome = await recoverIfLeftovers({ db: t.db, files: backupFilesOf(t.files) }, () => {
+      throw new Error('listing failed');
+    });
+    expect(outcome).toBe('staging_removed');
+    expect(leftovers(t)).toEqual([]);
+    expect(dumpAll(t.db)).toEqual(oldRows);
   });
 });
