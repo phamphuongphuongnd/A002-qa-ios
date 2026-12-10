@@ -107,6 +107,12 @@ name: 3d-actions
 - takeScreenshot: a4-s14-sheet
 - tapOn:
     id: "to-folder"
+# The backup file is built first ("Backing up… 35%"), then the Files folder picker opens: on the CI simulator that took
+# minutes (run 48488184410: still "Backing up… 35%" when the flow went on). Wait for the picker's Cancel.
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 240000
+    optional: true
 - waitForAnimationToEnd:
     timeout: 10000
 - takeScreenshot: a5-s14-files-picker
@@ -116,6 +122,11 @@ name: 3d-actions
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: a6-s14-after-cancel
+# Back on S-14 with the button again (fails here with the screen in the evidence if the backup never finished).
+- extendedWaitUntil:
+    visible:
+      id: "back-up-now"
+    timeout: 60000
 - tapOn:
     id: "back-up-now"
 - tapOn:
