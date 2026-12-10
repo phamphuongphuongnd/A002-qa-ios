@@ -1,0 +1,5 @@
+appId: com.mandaglobalvn.hennatrace
+name: 2c-launch
+---
+- launchApp
+- takeScreenshot: 2c-launch
