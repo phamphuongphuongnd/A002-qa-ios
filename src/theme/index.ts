@@ -26,4 +26,4 @@ export { MAX_FONT_SCALE, ONE_COLUMN_SCALE, atLeastScale, cellBasis, gridColumns,
 export type { SegmentedLayout } from './textScale';
 export { ForcedSystemBars, SystemBars, forceBars, useForcedBars, useSystemBarsStyle } from './systemBars';
 export { FONT_ASSETS, useAppFonts } from './fonts';
-export { SPLASH_MAX_MS, hideSplash, keepSplash } from './splash';
+export { FIRST_CONTENT_FALLBACK_MS, SPLASH_MAX_MS, firstContentShown, hideSplash, keepSplash } from './splash';

@@ -7,7 +7,7 @@ import { t } from '@/i18n';
 import { routes } from '@/routes';
 import { appDeps } from '@/services/app';
 import { completeOnboarding } from '@/services/appSettings';
-import { atLeastScale, useTheme } from '@/theme';
+import { atLeastScale, firstContentShown, useTheme } from '@/theme';
 import { Button, Icon, Note, TextButton, Txt, type IconName } from '@/ui';
 
 import { Dots } from './detailParts';
@@ -66,7 +66,7 @@ export function OnboardingScreen() {
 
   const last = page === PAGES - 1;
   return (
-    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
+    <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]} onLayout={firstContentShown}>
       <View style={styles.top}>
         {last ? null : <TextButton testID="onb-skip" label={t('library:s01.skip')} onPress={finish} />}
       </View>

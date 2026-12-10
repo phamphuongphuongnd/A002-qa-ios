@@ -1,28 +1,35 @@
-// QA-3D only (never on wt/3d-results): loads product.md §8 sample data from pictures pushed to cache/qa/.
+// iOS QA only (qa/maestro/3d): loads product.md §8 sample data from pictures pushed to cache/qa/ (prepare.sh).
+// Development builds, and QA release builds made with EXPO_PUBLIC_DEV_BENCH=1 (qa-ios.yml); a store build redirects home.
 import { File, Paths } from 'expo-file-system';
 
 import { backupActions } from '@/backup';
 import { inspectBackup } from '@/backup/service';
 import { openInput } from '@/backup/native';
 import { useEffect, useState } from 'react';
-import { useLocalSearchParams } from 'expo-router';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 import { Pressable, ScrollView, Text } from 'react-native';
 
 import { loadSampleData } from '@/sample';
 import { appDeps } from '@/services/app';
 import { completeOnboarding } from '@/services/appSettings';
 import { storageUse } from '@/services/housekeeping';
-import { saveResult } from '@/services/results';
 import { normalize } from '@/features/import/imageOps';
 import { toLineArt } from '@/features/import/lineArt';
-import { deleteResult, updateResult } from '@/services/results';
+import { deleteResult, saveResult, updateResult } from '@/services/results';
 import { getResult } from '@/db/repos/results';
 import { usedBytes } from '@/features/settings/storageNative';
 import { expoFileStore } from '@/services/native/expoFiles';
 
 const qa = (name: string) => `${Paths.cache.uri.replace(/\/$/, '')}/qa/${name}`;
 
-export default function DevSample() {
+const QA = __DEV__ || process.env.EXPO_PUBLIC_DEV_BENCH === '1';
+
+export default function DevSampleRoute() {
+  if (!QA) return <Redirect href="/" />;
+  return <DevSample />;
+}
+
+function DevSample() {
   const [msg, setMsg] = useState('');
   const { auto } = useLocalSearchParams<{ auto?: string }>();
   useEffect(() => {

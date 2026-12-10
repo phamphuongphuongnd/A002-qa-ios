@@ -5,6 +5,7 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
+import { adoptFile, isInside, type AdoptOps } from '../adoptFile';
 import type { FileStore, ImageTools } from '../ports';
 
 const fileAt = (path: string) => new File(Paths.document, path);
@@ -15,6 +16,36 @@ function ensureParent(path: string) {
   parts.pop();
   if (parts.length) new Directory(Paths.document, ...parts).create({ idempotent: true, intermediates: true });
 }
+
+/** files/ ← cache by copy, not move (a moved file stays "Cache" in Android's App info): ../adoptFile.ts. */
+const adoptOps: AdoptOps = {
+  inAppFiles: (uri) => isInside(uri, Paths.document.uri),
+  async copy(fromUri, toPath) {
+    ensureParent(toPath);
+    await new File(fromUri).copy(fileAt(toPath), { overwrite: true });
+  },
+  async move(fromUri, toPath) {
+    ensureParent(toPath);
+    // move() is a Promise in expo-file-system 58: resolved = the file is at `toPath`.
+    await new File(fromUri).move(fileAt(toPath), { overwrite: true });
+  },
+  uriOf: (path) => fileAt(path).uri,
+  deletePath(path) {
+    try {
+      const f = fileAt(path);
+      if (f.exists) f.delete();
+    } catch {
+      // Already gone.
+    }
+  },
+  deleteUri(uri) {
+    const f = new File(uri);
+    if (f.exists) f.delete();
+  },
+};
+
+/** Brings a file from anywhere (camera / manipulator output in the cache) to `path` in files/. */
+export const adoptIntoFiles = (fromUri: string, path: string) => adoptFile(adoptOps, fromUri, path);
 
 function walk(dir: Directory, prefix: string, out: string[]) {
   for (const item of dir.list()) {
@@ -50,11 +81,7 @@ export const expoFileStore: FileStore = {
       return [];
     }
   },
-  async importFile(fromUri, path) {
-    ensureParent(path);
-    // move() is a Promise in expo-file-system 58: resolved = the file is at `path`.
-    await new File(fromUri).move(fileAt(path), { overwrite: true });
-  },
+  importFile: (fromUri, path) => adoptIntoFiles(fromUri, path),
   deleteFile(path) {
     try {
       const f = fileAt(path);
@@ -81,8 +108,7 @@ export const expoImageTools: ImageTools = {
       // Downsampled while decoding: a 2,560 px photo is never loaded whole for a 512 px thumb.
       const ref = await ImageManipulator.manipulate(fileAt(fromPath).uri, { maxWidth: maxEdge, maxHeight: maxEdge }).renderAsync();
       const out = await ref.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
-      ensureParent(toPath);
-      await new File(out.uri).move(fileAt(toPath), { overwrite: true });
+      await adoptIntoFiles(out.uri, toPath);
       return true;
     } catch {
       return false;

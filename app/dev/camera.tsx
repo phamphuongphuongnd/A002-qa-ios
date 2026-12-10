@@ -187,14 +187,16 @@ function Bench() {
   );
 
   const frameMs = useRef<number[]>([]);
+  const frameParts = useRef<{ method: string; grab: number; encode: number }[]>([]);
   const tl = useTimelapse(
     {
       captureFrame: async (path) => {
         const c = camera.current;
         if (!c) throw new Error('no camera');
         const t0 = performance.now();
-        await c.takeFrame({ path, longSide: VIDEO_LONG_EDGE, overlay: burnFrames ? burnIn() : undefined });
+        const r = await c.takeFrame({ path, longSide: VIDEO_LONG_EDGE, overlay: burnFrames ? burnIn() : undefined });
         frameMs.current.push(performance.now() - t0);
+        frameParts.current.push({ method: r.timing.method, grab: r.timing.grabMs ?? -1, encode: r.timing.encodeMs ?? -1 });
       },
     },
     interval,
@@ -260,10 +262,14 @@ function Bench() {
 
   const frameStats = useCallback(() => {
     const a = [...frameMs.current].sort((x, y) => x - y);
+    const parts = frameParts.current;
     frameMs.current = [];
+    frameParts.current = [];
     if (!a.length) return 'frames n=0';
     const avg = a.reduce((x, y) => x + y, 0) / a.length;
-    return `frame capture n=${a.length} avg=${avg.toFixed(0)}ms p90=${a[Math.floor(a.length * 0.9)]!.toFixed(0)}ms max=${a.at(-1)!.toFixed(0)}ms`;
+    const mean = (k: 'grab' | 'encode') => (parts.length ? Math.round(parts.reduce((x, p) => x + p[k], 0) / parts.length) : -1);
+    const methods = [...new Set(parts.map((p) => p.method))].join('+');
+    return `frame capture n=${a.length} avg=${avg.toFixed(0)}ms p90=${a[Math.floor(a.length * 0.9)]!.toFixed(0)}ms max=${a.at(-1)!.toFixed(0)}ms method=${methods} grab=${mean('grab')}ms jpeg=${mean('encode')}ms`;
   }, []);
 
   // Plays the finished MP4 (proves the file opens in the platform decoder).
@@ -297,8 +303,9 @@ function Bench() {
     for (let i = 0; i < 20; i++) {
       const f = new File(dir, `real-${i}.jpg`);
       const t0 = performance.now();
-      await c.takeFrame({ path: f.uri, longSide: VIDEO_LONG_EDGE });
+      const r = await c.takeFrame({ path: f.uri, longSide: VIDEO_LONG_EDGE });
       frameMs.current.push(performance.now() - t0);
+      frameParts.current.push({ method: r.timing.method, grab: r.timing.grabMs ?? -1, encode: r.timing.encodeMs ?? -1 });
       real.push(f.uri);
       await new Promise((r) => setTimeout(r, 500));
     }
@@ -452,7 +459,8 @@ function Bench() {
       <View style={styles.hud} pointerEvents="none">
         <Text style={styles.hudTxt}>
           {status} · {fps.toFixed(0)} fps · zoom {zoom}× · {rec ? `● ${formatRecordingClock(snap.elapsedMs)} ${snap.frames}f` : snap.state}
-          {snap.state === 'finishing' ? ` ${Math.round(snap.progress * 100)}%` : ''}
+          {rec && snap.intervalMs !== snap.requestedIntervalMs ? ` · every ${snap.intervalMs / 1000}s on this phone` : ''}
+          {snap.state === 'finishing' ? ` ${Math.round(snap.progress * 100)}% ~${Math.ceil((snap.etaMs ?? 0) / 1000)}s left` : ''}
           {snap.pauseReason === 'background' ? ' · Recording paused' : ''}
         </Text>
         {note ? <Text style={styles.hudTxt}>{note}</Text> : null}

@@ -4,7 +4,7 @@ import { createRoot } from 'test-renderer';
 
 import { THEMES, ThemeProvider, resolveScheme, useTheme, withAlpha } from '../ThemeProvider';
 import { forceBars, resetForcedBars, useForcedBars } from '../systemBars';
-import { hideSplash, keepSplash, resetSplash } from '../splash';
+import { firstContentShown, hideSplash, keepSplash, resetSplash } from '../splash';
 import { atLeastScale, gridColumns, segmentedLayout, valueRowStacked } from '../textScale';
 
 const mockSplash = { prevent: 0, hide: 0 };
@@ -95,5 +95,15 @@ describe('splash', () => {
     hideSplash();
     hideSplash();
     expect(mockSplash).toEqual({ prevent: 1, hide: 1 });
+  });
+
+  it('first content hides the splash at once (no frame wait), once', () => {
+    resetSplash();
+    const before = mockSplash.hide;
+    firstContentShown();
+    expect(mockSplash.hide).toBe(before + 1);
+    firstContentShown();
+    hideSplash();
+    expect(mockSplash.hide).toBe(before + 1);
   });
 });

@@ -17,13 +17,13 @@ import { routes } from '@/routes';
 import { appDeps } from '@/services/app';
 import { defaultDesignName, saveImportedDesign } from '@/services/designs';
 import { useTheme, withAlpha } from '@/theme';
-import { Button, IconButton, ListGroup, ListRow, Note, Segmented, TextField, Txt, showToast, useDiscardGuard } from '@/ui';
+import { Button, ConfirmDialog, IconButton, ListGroup, ListRow, Note, Segmented, TextField, Txt, showToast, useDiscardGuard } from '@/ui';
 
 import { openAppSettings } from '../results/photosNative';
 import { AppBar, COLUMN_MAX, Page } from '../settings/AppBar';
 import { useAndroidKeyboardRoom } from '../settings/keyboardRoom';
 import { fitRect, initialCrop, RATIOS, toImagePixels, type Ratio, type Rect } from './crop';
-import { cameraRefused, chooseFromPhotos, cropTo, pendingPhoto, rotate90, takePhoto, type PickOutcome, type Picked } from './imageOps';
+import { cameraNeedsExplain, cameraRefused, chooseFromPhotos, cropTo, pendingPhoto, rotate90, takePhoto, type PickOutcome, type Picked } from './imageOps';
 import { BigChoice, CropFrame, DetailSlider, Stepper } from './ImportParts';
 import { forgetLineArtSource, toLineArt, type LineArtResult } from './lineArt';
 
@@ -43,6 +43,7 @@ export function ImportScreen() {
   const [cropped, setCropped] = useState<Picked | null>(null);
   const [problem, setProblem] = useState<Problem>(null);
   const [hideCamera, setHideCamera] = useState(false);
+  const [explainCamera, setExplainCamera] = useState(false);
   const [working, setWorking] = useState(false);
   const [ratio, setRatio] = useState<Ratio>('free');
   const [rect, setRect] = useState<Rect | null>(null);
@@ -101,6 +102,11 @@ export function ImportScreen() {
     const r = await f();
     setWorking(false);
     accept(r);
+  };
+  const onTakePhoto = async () => {
+    if (working) return;
+    if (await cameraNeedsExplain()) setExplainCamera(true);
+    else await run(takePhoto);
   };
 
   // ---------------------------------------------------------------- step 2
@@ -203,7 +209,7 @@ export function ImportScreen() {
           {step === 1 ? (
             <>
               <BigChoice icon="image" title={t('results:s07.chooseTitle')} body={t('results:s07.chooseBody')} onPress={() => void run(chooseFromPhotos)} testID="choose-photos" />
-              {hideCamera ? null : <BigChoice icon="camera" title={t('results:s07.takeTitle')} body={t('results:s07.takeBody')} onPress={() => void run(takePhoto)} testID="take-photo" />}
+              {hideCamera ? null : <BigChoice icon="camera" title={t('results:s07.takeTitle')} body={t('results:s07.takeBody')} onPress={() => void onTakePhoto()} testID="take-photo" />}
               <Note icon="shield">{t('results:s07.privacy')}</Note>
               {problemNote}
               {working ? <ActivityIndicator color={colors.henna} style={{ marginTop: space[4] }} /> : null}
@@ -298,6 +304,18 @@ export function ImportScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
       {discard}
+      <ConfirmDialog
+        visible={explainCamera}
+        title={t('results:s07.cameraWhyTitle')}
+        body={t('results:s07.cameraWhyBody')}
+        cancelLabel={t('results:s07.notNow')}
+        confirmLabel={t('results:s07.cameraAllow')}
+        onCancel={() => setExplainCamera(false)}
+        onConfirm={() => {
+          setExplainCamera(false);
+          void run(takePhoto);
+        }}
+      />
     </Page>
   );
 }

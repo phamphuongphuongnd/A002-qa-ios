@@ -5,7 +5,7 @@ import { deleteAllRows } from '@/db/repos/data';
 import { listUserDesigns } from '@/db/repos/designs';
 import { resultFilePaths } from '@/db/repos/results';
 
-import { APP_ROOTS, BACKUP_ROOTS, RESTORE_JOURNAL, RESTORE_OLD, RESTORE_STAGING, TIMELAPSE_TMP_DIR, isVideoPath } from './paths';
+import { APP_ROOTS, BACKUP_ROOTS, INCOMING_DIR, RESTORE_JOURNAL, RESTORE_OLD, RESTORE_STAGING, TIMELAPSE_TMP_DIR, isVideoPath } from './paths';
 import type { AppDeps, FileStore } from './ports';
 
 /**
@@ -23,6 +23,12 @@ export function cleanUpOnStart(deps: Pick<AppDeps, 'db' | 'files'>, activeSessio
       deps.files.deleteFile(p);
       frames++;
     }
+  } catch {
+    // Next start.
+  }
+  // A copy from the cache cut off by a crash (services/adoptFile.ts): nothing points at it.
+  try {
+    for (const p of deps.files.list(INCOMING_DIR)) deps.files.deleteFile(p);
   } catch {
     // Next start.
   }

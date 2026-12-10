@@ -14,6 +14,7 @@ import { personSuggestions } from '@/domain/results';
 
 import { recoverInterruptedRestore } from '@/backup/recovery';
 import { expoBackupFiles } from '@/backup/native';
+import { cleanupTraceCache } from '@/features/trace/cleanup';
 
 import { cleanUpOnStart } from './housekeeping';
 import { expoFileStore, expoImageTools } from './native/expoFiles';
@@ -45,6 +46,8 @@ export function runStartupRecovery() {
 export async function runStartupHousekeeping(): Promise<void> {
   await runStartupRecovery();
   cleanUpOnStart(appDeps);
+  // 3C: timelapse frames / unsaved videos and photos left by a killed app (§3.8) — src/timelapse keeps them in cache/.
+  cleanupTraceCache();
 }
 
 // ---------------------------------------------------------------- live hooks

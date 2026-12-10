@@ -136,8 +136,8 @@ export type DesignOverlayProps = {
   transform: SharedValue<OverlayTransform>;
   /** Snapped rotation from useOverlayGestures (degrees). */
   displayRotation: SharedValue<number>;
-  /** 0.1–1. */
-  opacity: number;
+  /** 0.1–1. A SharedValue lets a slider change it without re-rendering the screen (3C opacity slider). */
+  opacity: number | SharedValue<number>;
   showGrid: boolean;
   /** Grid colour (= line colour, §3.4). */
   lineColor: string;
@@ -156,11 +156,14 @@ export function DesignOverlay({ source, design, view, transform, displayRotation
   }, [design]);
   // Group opacity through a layer: overlapping strokes don't double up, and Picture ignores a plain paint alpha.
   // Only used for the first frames, until the raster below exists.
+  // (A SharedValue opacity uses its value at mount here — only the first frames, until the raster exists.)
+  const [firstAlpha] = useState(() => (typeof opacity === 'number' ? opacity : opacity.get()));
+  const layerAlpha = typeof opacity === 'number' ? opacity : firstAlpha;
   const layer = useMemo(() => {
     const paint = Skia.Paint();
-    paint.setAlphaf(Math.min(1, Math.max(0, opacity)));
+    paint.setAlphaf(Math.min(1, Math.max(0, layerAlpha)));
     return paint;
-  }, [opacity]);
+  }, [layerAlpha]);
 
   // Raster resolution follows the zoom in powers of two (UI thread watches, JS re-renders only on a change).
   const [bucket, setBucket] = useState(0);
@@ -184,7 +187,9 @@ export function DesignOverlay({ source, design, view, transform, displayRotation
     [showGrid, grid, design, bucket, lineColor, pixelRatio],
   );
   useDisposeWhenDropped(gridRaster);
-  const alpha = Math.min(1, Math.max(0, opacity));
+  const opacitySV = typeof opacity === 'number' ? null : opacity;
+  const opacityNum = typeof opacity === 'number' ? opacity : 1;
+  const alpha = useDerivedValue(() => Math.min(1, Math.max(0, opacitySV ? opacitySV.get() : opacityNum)));
 
   const matrix = useDerivedValue(() => {
     return Skia.Matrix(toSkMatrixValues(overlayMatrix(transform.get(), design, view.get(), displayRotation.get())));

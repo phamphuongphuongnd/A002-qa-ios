@@ -86,6 +86,32 @@ class HennaTimelapseModule : Module() {
         }
       }
     }
+
+    /**
+     * Timelapse frame from the camera preview: what the screen shows, long side ≤ longSide, optional design overlay
+     * PNG (same size ratio, drawn stretched over the frame). Resolves with path, size and timings (FrameGrab).
+     */
+    AsyncFunction("captureCameraFrame") { path: String, longSide: Int, quality: Int, overlayPng: String?, promise: Promise ->
+      val activity = appContext.currentActivity
+      if (activity == null) {
+        promise.reject("ERR_NO_ACTIVITY", "No activity", null)
+        return@AsyncFunction
+      }
+      FrameGrab.capture(
+        activity, stripScheme(path), longSide.coerceIn(64, 4096), quality, overlayPng?.let { stripScheme(it) },
+        { r ->
+          promise.resolve(
+            mapOf(
+              "path" to r.path, "width" to r.width, "height" to r.height, "method" to r.method,
+              "grabMs" to r.grabMs, "encodeMs" to r.encodeMs,
+            ),
+          )
+        },
+        { e -> promise.reject("ERR_FRAME", e.message ?: e.javaClass.simpleName, e) },
+      )
+    }
+
+    Function("clearFrameOverlay") { FrameGrab.clearOverlay() }
   }
 
   private fun runEncode(list: List<String>, outPath: String, fps: Int, longSide: Int, promise: Promise) {

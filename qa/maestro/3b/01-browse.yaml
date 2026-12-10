@@ -1,0 +1,123 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3b-browse
+---
+# Lane 3B on the iOS Simulator: first open → S-01 → Library, Filters, Collection, Pattern detail, Favorites, help.
+# Deep links show "Open in “Henna Trace”?" → tap Open (optional).
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Trace henna like a pro"
+    timeout: 60000
+- takeScreenshot: 3b_s01_p1
+- tapOn: "Next"
+- waitForAnimationToEnd
+- takeScreenshot: 3b_s01_p2
+- tapOn: "Next"
+- waitForAnimationToEnd
+- takeScreenshot: 3b_s01_p3
+- tapOn: "More safety tips"
+- extendedWaitUntil:
+    visible: "This is general information, not medical advice."
+    timeout: 15000
+- takeScreenshot: 3b_s16_safety
+- tapOn: "Back"
+- extendedWaitUntil:
+    visible: "Start browsing designs"
+    timeout: 15000
+- tapOn: "Start browsing designs"
+- extendedWaitUntil:
+    visible: "All designs · 48"
+    timeout: 20000
+- takeScreenshot: 3b_s02_library
+- tapOn:
+    text: "Add to Favorites"
+    index: 0
+- extendedWaitUntil:
+    visible: "Added to Favorites"
+    timeout: 5000
+- takeScreenshot: 3b_s02_favorite_toast
+- tapOn: "Filters"
+- extendedWaitUntil:
+    visible: "Show 48 designs"
+    timeout: 15000
+- takeScreenshot: 3b_s03_filters
+- tapOn:
+    text: "Palm"
+    below: "Placement"
+- tapOn:
+    text: "Wrist"
+    below: "Placement"
+- tapOn: "Easy"
+- extendedWaitUntil:
+    visible: "Show 8 designs"
+    timeout: 5000
+- takeScreenshot: 3b_s03_filters_selected
+- tapOn: "Show 8 designs"
+- extendedWaitUntil:
+    visible: "8 designs"
+    timeout: 10000
+- takeScreenshot: 3b_s02_filtered
+- tapOn: "Clear all"
+- extendedWaitUntil:
+    visible: "All designs · 48"
+    timeout: 10000
+- tapOn: "Search designs"
+- inputText: "lot"
+- extendedWaitUntil:
+    visible: "4 designs"
+    timeout: 5000
+- hideKeyboard
+- takeScreenshot: 3b_s02_search
+- tapOn: "Clear search"
+- hideKeyboard
+- tapOn: "Wedding"
+- extendedWaitUntil:
+    visible: "Bold, full-hand bridal designs for the big day"
+    timeout: 10000
+- assertVisible: "My henna" # S-02a keeps the tab bar (mockup)
+- takeScreenshot: 3b_s02a_collection
+- tapOn: "Lotus Palm Bloom.*"
+- extendedWaitUntil:
+    visible: "Trace on hand"
+    timeout: 10000
+- takeScreenshot: 3b_s04_detail
+- tapOn: "Steps"
+- waitForAnimationToEnd
+- takeScreenshot: 3b_s04_steps
+- scroll
+- takeScreenshot: 3b_s04_lower
+- tapOn: "Back"
+- tapOn: "Back"
+- tapOn: "Favorites, tab, 2 of 4|Favorites"
+- extendedWaitUntil:
+    visible: "My designs"
+    timeout: 10000
+- takeScreenshot: 3b_s10_favorites
+- tapOn: "My designs"
+- extendedWaitUntil:
+    visible: "Trace any picture"
+    timeout: 10000
+- takeScreenshot: 3b_s10_mine_empty
+- openLink: hennatrace://settings/how-to-trace
+# iOS asks "Open in “Henna Trace”?" a moment after openLink: wait for the prompt OR the screen, then tap Open if shown.
+- extendedWaitUntil:
+    visible: "Open|Replay onboarding"
+    timeout: 15000
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Replay onboarding"
+    timeout: 15000
+- takeScreenshot: 3b_s15_how
+- openLink: hennatrace://settings/safety
+- extendedWaitUntil:
+    visible: "Open|Use natural henna.*"
+    timeout: 15000
+- tapOn:
+    text: "Open"
+    optional: true
+- extendedWaitUntil:
+    visible: "Use natural henna.*"
+    timeout: 15000
+- takeScreenshot: 3b_s16_safety
