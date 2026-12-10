@@ -42,6 +42,11 @@ export function markupAst(key: string, make: () => string): JsxAST | null {
 /** Tests only. */
 export const artCacheSize = () => AST_CACHE.size;
 
+/** Forget the parsed drawings (S-07 before the system camera opens: memory). Cards on screen keep theirs. */
+export function clearArtCache(): void {
+  AST_CACHE.clear();
+}
+
 /**
  * A catalog design, contained in its box (the viewBox keeps its 3:4 or 1:1 shape, centred). `scale` = share of the
  * box the drawing fills (mockup `.ht-thumb .ht-pattern` 84 %).
@@ -62,12 +67,15 @@ export const PatternArt = memo(function PatternArt({
   const ast = patternAst(id, color, step, prevOpacity);
   if (!ast) return null;
   const pct = `${Math.round(scale * 100)}%`;
-  return <SvgAst ast={ast} override={{ width: pct, height: pct }} />;
+  // Keyed per drawing: a recycled grid cell (FlashList) or a step change must mount a fresh tree. Re-using the old
+  // one removes props such as `fill` from native paths, and react-native-svg then paints them BLACK instead of
+  // inheriting the root's fill="none" (API 37 release: Royal Bridal Mandala a black disc after search → clear).
+  return <SvgAst key={`${id}|${step ?? 'all'}|${color}|${prevOpacity ?? 1}`} ast={ast} override={{ width: pct, height: pct }} />;
 });
 
 /** Fixed illustration markup at a given size. */
 export const MarkupArt = memo(function MarkupArt({ artKey, make, width, height }: { artKey: string; make: () => string; width: number; height: number }) {
   const ast = markupAst(artKey, make);
   if (!ast) return null;
-  return <SvgAst ast={ast} override={{ width, height }} />;
+  return <SvgAst key={artKey} ast={ast} override={{ width, height }} />;
 });

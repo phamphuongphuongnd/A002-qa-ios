@@ -8,7 +8,7 @@ import { CATALOG } from '@/catalog';
 import { EMPTY_FILTER, type LibraryFilter } from '@/domain/catalogQuery';
 
 import { chipLabel, comingUpTexts, formatDay, isUrgent, metaLine, styleOccasionLine } from '../labels';
-import { activeChips, collectionItems, favoriteItems, libraryModel, OCCASION_ART, occasionCard, parseDetailId } from '../model';
+import { activeChips, collectionItems, favoriteItems, libraryModel, OCCASION_ART, occasionCard, onboardingBack, parseDetailId } from '../model';
 import { leafRingArt, onboardingPhoneArt } from '../illustrations';
 
 const f = (p: Partial<LibraryFilter>): LibraryFilter => ({ ...EMPTY_FILTER, ...p });
@@ -136,5 +136,15 @@ describe('notFoundTarget (unknown deep links)', () => {
     expect(notFoundTarget('', true)).toBe('/');
     expect(notFoundTarget('/library', false)).toBe('/onboarding');
     expect(notFoundTarget('/my-designs', false)).toBe('/onboarding');
+  });
+});
+
+describe('onboardingBack (Android Back on S-01)', () => {
+  it('pages back, then closes the app on the first open; a replay returns to S-15', () => {
+    expect(onboardingBack(2, true)).toBe('previous');
+    expect(onboardingBack(1, true)).toBe('previous');
+    expect(onboardingBack(0, true)).toBe('exit');
+    expect(onboardingBack(1, false)).toBe('previous');
+    expect(onboardingBack(0, false)).toBe('stack');
   });
 });

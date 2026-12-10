@@ -10,7 +10,11 @@ name: 2d-selftest
 - waitForAnimationToEnd:
     timeout: 20000
 # 1) Camera permission not asked yet → the bench shows the permission state.
-- openLink: hennatrace://dev/camera
+# simctl openurl sometimes times out (NSPOSIX 60) on CI (run 48275818514): retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://dev/camera
 - tapOn:
     text: "Open"
     optional: true
@@ -25,7 +29,11 @@ name: 2d-selftest
       camera: allow
 - waitForAnimationToEnd:
     timeout: 20000
-- openLink: hennatrace://dev/camera
+# simctl openurl sometimes times out (NSPOSIX 60) on CI (run 48275818514): retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://dev/camera
 - tapOn:
     text: "Open"
     optional: true
@@ -34,7 +42,11 @@ name: 2d-selftest
     timeout: 30000
 - takeScreenshot: 2d_camera_unavailable
 # 3) Camera-less self-test: drawn frames → MP4 (session, stateless + skip, cancel), line art, burn-in.
-- openLink: hennatrace://dev/timelapse?auto=1
+# simctl openurl sometimes times out (NSPOSIX 60) on CI (run 48275818514): retry.
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://dev/timelapse?auto=1
 - tapOn:
     text: "Open"
     optional: true

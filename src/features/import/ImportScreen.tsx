@@ -2,13 +2,15 @@
  * S-07 Import your image (product.md §3.9 / §5 S-07, mockup `screens.import`), three steps in one screen:
  * 1 Choose (system photo picker — no permission — or "Take a photo"), 2 Crop (Free / Square / 3:4, Rotate, Next),
  * 3 Make lines (preview, Detail 1–10, Invert, Keep photo, name "My design N", Save / Save & trace → S-05 On paper).
- * Too small (< 300 px) / unreadable images say so; leaving from step 2–3 asks "Discard this image?".
+ * Too small (< 300 px) / unreadable images say so. Back steps back inside S-07: Make lines → Crop, Crop → "Discard this
+ * image?" → Choose; from Choose it leaves (to Library when S-07 is the only screen — after Android restarted the app for
+ * the camera's photo, leaving the app would show the camera again). Leaving from step 2–3 any other way asks too.
  * The line-art core is 2D's `src/lineart` (through ./lineArt.ts).
  */
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DETAIL_DEFAULT, imageSizeProblem, MAX_DESIGN_NAME_LENGTH, validateDesignName } from '@/domain/userDesigns';
@@ -17,7 +19,7 @@ import { routes } from '@/routes';
 import { appDeps } from '@/services/app';
 import { defaultDesignName, saveImportedDesign } from '@/services/designs';
 import { useTheme, withAlpha } from '@/theme';
-import { Button, ConfirmDialog, IconButton, ListGroup, ListRow, Note, Segmented, TextField, Txt, showToast, useDiscardGuard } from '@/ui';
+import { Button, ConfirmDialog, DiscardDialog, IconButton, ListGroup, ListRow, Note, Segmented, TextField, Txt, showToast, useDiscardGuard } from '@/ui';
 
 import { openAppSettings } from '../results/photosNative';
 import { AppBar, COLUMN_MAX, Page } from '../settings/AppBar';
@@ -40,10 +42,18 @@ export function ImportScreen() {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [picked, setPicked] = useState<Picked | null>(null);
+  /** The normalised (≤ 2,048 px) image behind `picked` — what rotate / crop use. */
+  const source = useRef<Promise<Picked> | null>(null);
+  const pickSeq = useRef(0);
+  const returnedAt = useRef(0);
+  const painted = (uri: string) => {
+    console.log(`[import] preview painted ${uri.split('/').pop()} +${Date.now() - returnedAt.current} ms after the result`);
+  };
   const [cropped, setCropped] = useState<Picked | null>(null);
   const [problem, setProblem] = useState<Problem>(null);
   const [hideCamera, setHideCamera] = useState(false);
   const [explainCamera, setExplainCamera] = useState(false);
+  const [askDiscard, setAskDiscard] = useState(false);
   const [working, setWorking] = useState(false);
   const [ratio, setRatio] = useState<Ratio>('free');
   const [rect, setRect] = useState<Rect | null>(null);
@@ -87,9 +97,26 @@ export function ImportScreen() {
       }
       return;
     }
+    returnedAt.current = Date.now();
     const p = imageSizeProblem(r.image.width, r.image.height);
     setProblem(p);
     if (p) return;
+    // Crop shows the quick preview at once; rotate / Next work on the normalised JPEG (`source`), ready meanwhile —
+    // and then shown instead of the preview (sharper), keeping the picture's own size for the crop maths.
+    const mine = r.ready;
+    source.current = mine;
+    pickSeq.current++;
+    void mine.then((img) => {
+      if (source.current !== mine) return;
+      setPicked((p) => (p && p.uri !== img.uri ? { ...p, uri: img.uri } : p));
+    }, () => undefined);
+    mine.catch(() => {
+      if (source.current !== mine) return;
+      source.current = null;
+      setPicked(null);
+      setStep(1);
+      setProblem('unreadable');
+    });
     setPicked(r.image);
     setRatio('free');
     setRect(null);
@@ -102,9 +129,11 @@ export function ImportScreen() {
     const r = await f();
     setWorking(false);
     accept(r);
+    if (r.ok) console.log(`[import] picker returned, Crop shown (${r.image.width}x${r.image.height})`);
   };
   const onTakePhoto = async () => {
     if (working) return;
+    forgetLineArtSource(); // memory for the camera app (see freeMemoryForCamera)
     if (await cameraNeedsExplain()) setExplainCamera(true);
     else await run(takePhoto);
   };
@@ -118,7 +147,9 @@ export function ImportScreen() {
     if (!picked || working) return;
     setWorking(true);
     try {
-      setPicked(await rotate90(picked));
+      const turned = await rotate90(await (source.current ?? picked));
+      source.current = Promise.resolve(turned);
+      setPicked(turned);
       setRect(null);
     } catch {
       setProblem('unreadable');
@@ -130,7 +161,9 @@ export function ImportScreen() {
     if (!picked || !area || !crop || working) return;
     setWorking(true);
     try {
-      const out = await cropTo(picked, toImagePixels(crop, area, picked.width, picked.height));
+      // Same aspect ratio as the shown image, so the on-screen rect maps onto it directly.
+      const base = await (source.current ?? picked);
+      const out = await cropTo(base, toImagePixels(crop, area, base.width, base.height));
       const p = imageSizeProblem(out.width, out.height);
       if (p) {
         setProblem(p);
@@ -187,6 +220,45 @@ export function ImportScreen() {
     }
   };
 
+  // ---------------------------------------------------------------- Back (app bar ← and Android Back)
+  const toChoose = () => {
+    renderSeq.current++;
+    source.current = null;
+    forgetLineArtSource();
+    setAskDiscard(false);
+    setPicked(null);
+    setCropped(null);
+    setPreview(null);
+    setRect(null);
+    setProblem(null);
+    setStep(1);
+  };
+  /** true = handled here; false = let the navigator leave S-07 (it asks first when an image is open). */
+  const stepBack = (): boolean => {
+    if (step === 3) {
+      if (working && saving.current) return true;
+      renderSeq.current++;
+      setPreview(null);
+      setCropped(null);
+      setWorking(false);
+      setStep(2);
+      return true;
+    }
+    if (step === 2) {
+      setAskDiscard(true);
+      return true;
+    }
+    if (router.canGoBack()) return false;
+    router.replace(routes.library());
+    return true;
+  };
+  const latestBack = useRef(stepBack);
+  latestBack.current = stepBack;
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => latestBack.current());
+    return () => sub.remove();
+  }, []);
+
   const title = step === 1 ? t('results:s07.title') : step === 2 ? t('results:s07.cropTitle') : t('results:s07.linesTitle');
   const problemNote = problem ? (
     <Note icon="alert" tone="error">
@@ -202,7 +274,7 @@ export function ImportScreen() {
 
   return (
     <Page>
-      <AppBar title={title} onLeft={() => router.back()} />
+      <AppBar title={title} onLeft={() => stepBack() || router.back()} />
       <Stepper step={step} />
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingBottom: kbRoom + insets.bottom + 24, gap: space[3] }]}>
@@ -219,7 +291,7 @@ export function ImportScreen() {
           {step === 2 && picked && area && crop ? (
             <>
               <View>
-                <CropFrame uri={picked.uri} frame={frame} area={area} rect={crop} ratio={ratio} onChange={setRect} />
+                <CropFrame uri={picked.uri} imageKey={`pick-${pickSeq.current}`} onPainted={painted} frame={frame} area={area} rect={crop} ratio={ratio} onChange={setRect} />
                 {working ? spinner : null}
               </View>
               <View style={styles.row}>
@@ -304,6 +376,7 @@ export function ImportScreen() {
         </ScrollView>
       </KeyboardAvoidingView>
       {discard}
+      <DiscardDialog visible={askDiscard} title={t('results:s07.discardTitle')} body={t('results:s07.discardBody')} onKeep={() => setAskDiscard(false)} onDiscard={toChoose} />
       <ConfirmDialog
         visible={explainCamera}
         title={t('results:s07.cameraWhyTitle')}

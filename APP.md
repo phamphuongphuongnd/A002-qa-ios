@@ -3,7 +3,7 @@
 > Brief tĩnh của app. **≤ 60 dòng, không ghi lịch sử** (lịch sử ở git + `memory/sessions/`).
 > Tiến độ: `CHECKLIST.md` · Kế hoạch phase + phiên con: `PLAN.md` · Tính năng: `product.md` · Test: `TESTCASES.md` · Lỗi: `BUGS.md`.
 
-**Đang ở:** Bước 3 — làn màn 3C (vẽ) đang làm; 3B/3D việc đuôi; đã tick theme, lõi camera, F-01–05, F-16–18, F-20, F-21 (2026-12-09)
+**Đang ở:** Bước 3 sắp đóng (10/12) — đã tick F-01…F-21 + lỗi lớn; còn: Take a photo hiện ảnh ≤ 1 s (3D), mở nguội ≤ 2 s (3B, A13 2,2 s), nhãn 0:00, quét chuỗi chưa dịch, gộp main. iOS làn dev qa-ios/dev chạy mỗi lần gộp
 
 ## Brief
 - **Mã app / thư mục:** `A002-henna` → `apps/A002-henna/` (dùng lại số A002 của A002-vigon đã xoá — Phương cho phép 8/12)
@@ -36,6 +36,10 @@
 - Test: `npm test` · Kiểm: `npm run check` (tsc + lint + jest) · Cài máy: `npx expo run:android` (dev) — chốt ở khung 2A
 
 ## Lưu ý dễ vấp của app (mỗi ý 1 dòng)
+- Đổi app.json/plugin → prebuild lại `android/` (bị .gitignore); bản cũ thiếu splash/icon/font 1 ngày.
+- `patches/` vá expo + expo-modules-core (S-07 phục hồi ảnh khi Android tắt app) — kiểm lại khi nâng Expo; dựng với "-Pkotlin.incremental=false" sau khi sửa Kotlin trong node_modules.
+- Route `app/dev/*` chỉ khi __DEV__/EXPO_PUBLIC_DEV_BENCH; guard Stack.Protected redirectTo /onboarding.
+- useFocusEffect cleanup phải deps ổn định (lỗi đèn tắt sau 50 ms).
 - iOS QA chạy ở repo cá nhân `phamphuongphuongnd/A002-qa-ios` (nhánh `qa-ios/<làn>`), KHÔNG ở repo tổ chức; ảnh Maestro 2.x phải dùng `--test-output-dir`.
 - expo-file-system 58: write/move/copy là async — luôn await (lint no-floating-promises đã bật).
 - A13 là armeabi-v7a (32-bit); adb không dây hay rớt → Phương bật lại Wireless debugging.

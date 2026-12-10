@@ -15,7 +15,10 @@ jest.mock('expo-image-manipulator', () => {
     renderAsync: async () => ({ saveAsync: async () => ({ uri: 'file:///cache/norm.jpg', width: 1200, height: 900 }) }),
     resize: () => ctx,
   };
-  return { ImageManipulator: { manipulate: () => ctx }, SaveFormat: { JPEG: 'jpeg' } };
+  const preview = { renderAsync: async () => ({ saveAsync: async () => ({ uri: 'file:///cache/prev.jpg', width: 999, height: 749 }) }) };
+  // ≤ 1,024 px bound = the quick Crop preview; else the ≤ 2,048 px normalised copy.
+  const pick = (_uri: string, o?: { maxWidth?: number }) => (o?.maxWidth && o.maxWidth <= 1024 ? preview : ctx);
+  return { ImageManipulator: { manipulate: pick }, SaveFormat: { JPEG: 'jpeg' } };
 });
 const mockPush = jest.fn();
 const mockNav = { key: 'root' as string | undefined };
@@ -38,7 +41,10 @@ beforeEach(async () => {
 test('start-up read keeps the image for S-07; the picker is asked only once', async () => {
   mockPending.mockResolvedValueOnce(photo).mockResolvedValue(null);
   expect(await ops.hasPendingPhoto()).toBe(true);
-  expect(await ops.pendingPhoto()).toEqual({ ok: true, image: { uri: 'file:///cache/norm.jpg', width: 1200, height: 900 } });
+  const got = await ops.pendingPhoto();
+  // Shown at once: the quick preview with the picture's own size; the normalised JPEG comes with `ready`.
+  expect(got).toMatchObject({ ok: true, image: { uri: 'file:///cache/prev.jpg', width: 4000, height: 3000 } });
+  expect(got?.ok && (await got.ready)).toEqual({ uri: 'file:///cache/norm.jpg', width: 1200, height: 900 });
   expect(mockPending).toHaveBeenCalledTimes(1);
   // Taken: a later S-07 finds nothing.
   expect(await ops.pendingPhoto()).toBeNull();

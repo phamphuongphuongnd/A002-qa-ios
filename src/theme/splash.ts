@@ -14,7 +14,12 @@ export function keepSplash(): void {
   if (kept) return;
   kept = true;
   SplashScreen.preventAutoHideAsync().catch(() => {});
+  // Shorter fade than the 400 ms default: content shows sooner after the hide (A13 release cold start 2.14–2.2 s).
+  SplashScreen.setOptions({ duration: SPLASH_FADE_MS, fade: true });
 }
+
+/** Splash fade-out after the hide. */
+export const SPLASH_FADE_MS = 200;
 
 export function hideSplash(): void {
   if (hidden) return;

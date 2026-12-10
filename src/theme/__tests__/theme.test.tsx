@@ -8,9 +8,11 @@ import { firstContentShown, hideSplash, keepSplash, resetSplash } from '../splas
 import { atLeastScale, gridColumns, segmentedLayout, valueRowStacked } from '../textScale';
 
 const mockSplash = { prevent: 0, hide: 0 };
+const mockSplashOptions: unknown[] = [];
 jest.mock('expo-splash-screen', () => ({
   preventAutoHideAsync: () => (mockSplash.prevent++, Promise.resolve()),
   hideAsync: () => (mockSplash.hide++, Promise.resolve()),
+  setOptions: (o: unknown) => void mockSplashOptions.push(o),
 }));
 jest.mock('expo-router', () => ({ useFocusEffect: jest.fn() }));
 
@@ -95,6 +97,7 @@ describe('splash', () => {
     hideSplash();
     hideSplash();
     expect(mockSplash).toEqual({ prevent: 1, hide: 1 });
+    expect(mockSplashOptions).toEqual([{ duration: 200, fade: true }]);
   });
 
   it('first content hides the splash at once (no frame wait), once', () => {

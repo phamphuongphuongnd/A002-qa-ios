@@ -3,7 +3,7 @@
  * lives in a SharedValue (gestures run on the UI thread), the rest in React state. Saved after every change, when a
  * gesture ends, when the app goes to the background and when the screen closes.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { useSharedValue, type SharedValue } from 'react-native-reanimated';
 
@@ -80,7 +80,16 @@ export function useRememberedOverlay(ref: DesignRef | null, mode: OverlayMode, v
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [st.key]);
 
-  const save = useCallback(() => persist(st.ref, st.mode, st.look, transform.get(), viewRef.current), [st, transform]);
+  // Latest (design, mode, look) for save(): save keeps one identity, so the effects below never re-run (and never
+  // write a stale look back) when the look changes.
+  const stRef = useRef(st);
+  useEffect(() => {
+    stRef.current = st;
+  });
+  const save = useCallback(() => {
+    const s = stRef.current;
+    persist(s.ref, s.mode, s.look, transform.get(), viewRef.current);
+  }, [transform]);
 
   const setLook = useCallback(
     (patch: Partial<OverlayLook>) => {
@@ -114,5 +123,7 @@ export function useRememberedOverlay(ref: DesignRef | null, mode: OverlayMode, v
     };
   }, [save]);
 
-  return { transform, look: cur.look, flipH: cur.flipH, setLook, setTransform, save };
+  const look = cur.look;
+  const flipH = cur.flipH;
+  return useMemo(() => ({ transform, look, flipH, setLook, setTransform, save }), [transform, look, flipH, setLook, setTransform, save]);
 }

@@ -95,3 +95,18 @@ export function shrinkTo(w: number, h: number, max: number): { width: number; he
   const s = max / long;
   return { width: Math.round(w * s), height: Math.round(h * s) };
 }
+
+/**
+ * Bound to ask the image decoder for so a big photo decodes straight at a power-of-two reduction (JPEG DCT scaling,
+ * no full-size bitmap, no extra resample): long side / 2^k, just under, as long as that keeps ≥ ¾ of `max`. Else
+ * `max` (the decoder then reduces less and scales). `null` = no bound needed (already ≤ max).
+ * Glide (expo-image-loader, centerInside) picks inSampleSize = highestOneBit(min(w / outW, h / outH)) with
+ * integer division — one pixel under long / 2^k keeps both quotients at 2^k.
+ */
+export function fastDecodeBound(w: number, h: number, max: number): number | null {
+  const long = Math.max(w, h);
+  if (!(long > max)) return null;
+  const k = Math.ceil(Math.log2(long / max));
+  const edge = Math.floor(long / 2 ** k) - 1;
+  return edge >= Math.ceil(max * 0.75) ? edge : max;
+}

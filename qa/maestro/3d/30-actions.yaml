@@ -16,16 +16,21 @@ name: 3d-actions
     optional: true
 - waitForAnimationToEnd:
     timeout: 8000
-# Add-only Photos access is granted in prepare.sh (simctl privacy … photos-add), so no system alert here; the alert
-# tap stays as a fallback. Success = the button turns "Saved ✓" (and a "Saved to Photos" toast).
+# Add-only Photos access is granted in prepare.sh (simctl privacy … photos-add), so normally no alert; the alert
+# wait + tap stay as a fallback. The button by testID (its label turns "Saved ✓").
 - tapOn:
     id: "save-photos"
+# The add-only alert can come a few seconds after the tap (an optional tap does not wait for it): wait for the alert
+# or the result first. Toasts: "Saved to Photos" / "Can't save…" (both end the wait; the next step tells which).
+- extendedWaitUntil:
+    visible: "Allow.*|.*Saved.*|Can.t save.*"
+    timeout: 20000
 - tapOn:
-    text: "(Allow|OK|Allow Full Access|Allow Access)"
+    text: "Allow.*"
     optional: true
 - extendedWaitUntil:
     visible: ".*Saved.*"
-    timeout: 20000
+    timeout: 15000
 - takeScreenshot: a1-s12-saved-to-photos
 # S-12 Share (action row) → system share sheet.
 - tapOn:

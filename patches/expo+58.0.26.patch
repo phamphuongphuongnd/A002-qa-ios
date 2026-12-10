@@ -2,28 +2,13 @@ diff --git a/node_modules/expo/android/src/main/java/expo/modules/ReactActivityD
 index 0000000..0000000 100644
 --- a/node_modules/expo/android/src/main/java/expo/modules/ReactActivityDelegateWrapper.kt
 +++ b/node_modules/expo/android/src/main/java/expo/modules/ReactActivityDelegateWrapper.kt
-@@ -257,7 +257,23 @@ class ReactActivityDelegateWrapper(
-      */
-     launchLifecycleScopeWithLock {
-       loadAppReady.await()
--      delegate.onActivityResult(requestCode, resultCode, data)
-+      val host = reactHost
-+      if (host == null || host.currentReactContext != null) {
-+        delegate.onActivityResult(requestCode, resultCode, data)
-+      } else {
-+        // [henna-patch] After Android killed the process in a picker / camera, the result arrives before the
-+        // bridgeless React context exists and ReactHostImpl drops it ("context is not ready"). Wait (outside the
-+        // lifecycle lock, at most 15 s) and forward it then.
-+        activity.lifecycleScope.launch {
-+          var waited = 0
-+          while (host.currentReactContext == null && waited < 15_000) {
-+            kotlinx.coroutines.delay(50)
-+            waited += 50
-+          }
-+          Log.i(TAG, "[henna-patch] onActivityResult forwarded after waiting $waited ms for the React context")
-+          delegate.onActivityResult(requestCode, resultCode, data)
-+        }
-+      }
-     }
+@@ -242,6 +242,9 @@ class ReactActivityDelegateWrapper(
    }
  
+   override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
++    // [henna-patch] After Android killed the process in a picker / camera, React delivers this result before Expo's
++    // AppContext listens and it is lost. Keep a copy: a new AppContext replays it (ActivityResultsManager).
++    expo.modules.kotlin.activityresult.HennaIncomingResults.record(requestCode, resultCode, data)
+     /**
+      * Workaround for a problem when results from [onActivityResult] are not properly delivered to modules.
+      * It happens when Android kills the [Activity] upon low memory scenario and recreates it later on.

@@ -17,16 +17,18 @@ export function retryDelayMs(attempt: number): number {
   return Math.min(RETRY_MAX_MS, RETRY_FIRST_MS * 2 ** Math.max(0, Math.floor(attempt)));
 }
 
-/** An error this soon after the torch changed is the torch's (VisionCamera reports torch failures through onError). */
-export const TORCH_ERROR_WINDOW_MS = 1500;
-
 /**
- * A torch failure, not a camera failure: the flash refused (Samsung blocks it in power saving / low battery — seen on
- * a Galaxy A13 at 14 %), or no flash unit. The camera keeps running; only the torch goes off.
+ * A failure of the torch command itself (HennaCamera calls `setTorchMode` and catches it), not of the camera: the flash
+ * refused (Samsung blocks it in power saving / low battery), no flash unit. Camera errors stay camera errors — an
+ * unrelated error right after switching the torch on must not switch it off again (A13 10/12: "the torch never turns on").
  */
-export function isTorchError(message: string, msSinceTorchChange: number | null): boolean {
-  if (/torch|flash/i.test(message)) return true;
-  return msSinceTorchChange != null && msSinceTorchChange >= 0 && msSinceTorchChange <= TORCH_ERROR_WINDOW_MS;
+export function isTorchError(message: string): boolean {
+  return /torch|flash/i.test(message);
+}
+
+/** Torch command dropped because the session isn't running (yet / any more) — re-applied when it starts. */
+export function isTorchNotApplied(message: string): boolean {
+  return /OperationCanceledException|Camera is not active|Cancelled by another|not yet ready|camera is closed/i.test(message);
 }
 
 /** Errors that don't mean the camera failed (operation cancelled because the session isn't running yet / anymore). */

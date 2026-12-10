@@ -18,7 +18,7 @@ import { renderOverlayImage, renderOverlayRGBA, type OverlayRenderInput } from '
 
 import { HennaTimelapse } from '../../modules/henna-timelapse';
 
-import { classifyCameraError, isBenignCameraError, isTorchError, retryDelayMs } from './errors';
+import { classifyCameraError, isBenignCameraError, isTorchError, isTorchNotApplied, retryDelayMs } from './errors';
 import { overlayKey } from './frameOverlay';
 import { fitLongSide, jpegQuality100, PHOTO_JPEG_QUALITY, PHOTO_MAX_LONG_SIDE } from './size';
 import { neutralZoomFor, zoomPresets, type ZoomPreset } from './zoom';
@@ -381,29 +381,24 @@ export function HennaCamera({
     [onViewSize],
   );
 
-  // When the torch prop last changed: a torch failure arrives through the same onError as camera failures.
-  const torchChangedAt = useRef<number | null>(null);
-  useEffect(() => {
-    torchChangedAt.current = Date.now();
-  }, [torch]);
-
   const onError = useCallback(
     (err: Error) => {
-      // Zoom / torch set while the session is (re)starting: CameraX cancels it — harmless, the prop is re-applied.
+      // Zoom set while the session is (re)starting: CameraX cancels it — harmless, the prop is re-applied.
       if (isBenignCameraError(err.message)) return;
-      const since = torchChangedAt.current == null ? null : Date.now() - torchChangedAt.current;
-      // The time window only counts while the torch is meant to be on (switching it off can't strand the user).
-      if (isTorchError(err.message, torch ? since : null)) {
+      console.warn('[camera] error:', err.message);
+      // Only if VisionCamera ever reports the torch here; the torch command's own failures are caught below.
+      if (isTorchError(err.message)) {
         onTorchError?.(err.message);
         return;
       }
       onStatus?.(classifyCameraError(err.message), err.message);
       rest();
     },
-    [onStatus, onTorchError, torch, rest],
+    [onStatus, onTorchError, rest],
   );
   const onInterruption = useCallback(
     (reason: InterruptionReason) => {
+      console.warn('[camera] interrupted:', String(reason));
       onStatus?.('busy', String(reason));
       rest();
     },
@@ -412,15 +407,42 @@ export function HennaCamera({
   // Running = the camera device is OPEN. "Interruption ended" also fires when the session merely CLOSED after the
   // error (emulator with the camera HAL stopped): that must not count as running nor reset the back-off.
   const running = useRef(false);
+  const [sessionRunning, setSessionRunning] = useState(false);
   const onStarted = useCallback(() => {
     running.current = true;
+    setSessionRunning(true);
     retry.current.attempt = 0;
     retry.current.resuming = false;
     onStatus?.('running');
   }, [onStatus]);
   const onStopped = useCallback(() => {
     running.current = false;
+    setSessionRunning(false);
   }, []);
+
+  // The torch, applied here (not the torchMode prop) so that ONLY the torch command's own failure counts as a torch
+  // failure — an unrelated camera error must neither switch it off nor be blamed on it. Re-applied on every start
+  // (the torch goes off with the session).
+  const wantTorch = torch && device?.hasTorch === true;
+  const torchErrorRef = useRef(onTorchError);
+  useEffect(() => {
+    torchErrorRef.current = onTorchError;
+  });
+  useEffect(() => {
+    if (!sessionRunning) return;
+    const controller = camera.current?.controller;
+    if (!controller) return;
+    let current = true;
+    controller.setTorchMode(wantTorch ? 'on' : 'off').catch((e: unknown) => {
+      const message = e instanceof Error ? e.message : String(e);
+      if (!current || isTorchNotApplied(message)) return;
+      console.warn('[camera] torch failed:', message);
+      if (wantTorch) torchErrorRef.current?.(message);
+    });
+    return () => {
+      current = false;
+    };
+  }, [wantTorch, sessionRunning]);
   const onInterruptionEnded = useCallback(() => {
     if (running.current) onStatus?.('running');
   }, [onStatus]);
@@ -434,7 +456,6 @@ export function HennaCamera({
           device={device}
           isActive={isActive}
           outputs={[photoOutput]}
-          torchMode={torch && device.hasTorch ? 'on' : 'off'}
           zoom={zoom}
           resizeMode="cover"
           mirrorMode="off"

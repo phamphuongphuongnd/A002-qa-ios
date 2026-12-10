@@ -98,7 +98,10 @@ name: 3b-browse
     visible: "Trace any picture"
     timeout: 10000
 - takeScreenshot: 3b_s10_mine_empty
-- openLink: hennatrace://settings/how-to-trace
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/how-to-trace
 # iOS asks "Open in “Henna Trace”?" a moment after openLink: wait for the prompt OR the screen, then tap Open if shown.
 - extendedWaitUntil:
     visible: "Open|Replay onboarding"
@@ -110,7 +113,10 @@ name: 3b-browse
     visible: "Replay onboarding"
     timeout: 15000
 - takeScreenshot: 3b_s15_how
-- openLink: hennatrace://settings/safety
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/safety
 - extendedWaitUntil:
     visible: "Open|Use natural henna.*"
     timeout: 15000
