@@ -71,6 +71,13 @@ name: 3d-actions
 - waitForAnimationToEnd:
     timeout: 15000
 - takeScreenshot: a3-s07-after-pick
+# iOS 26 PHPicker runs out of process: the coordinate tap does not always pick (run 48474091149: the picker still
+# up, covering S-14). Close it if it is still there so the next screens are reachable.
+- tapOn:
+    text: "Cancel"
+    optional: true
+- waitForAnimationToEnd:
+    timeout: 5000
 # S-14 Back up now → sheet → Save to a folder (Files picker) → Cancel; then Share… → share sheet → close → Did you save? → Yes.
 # simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
 - retry:

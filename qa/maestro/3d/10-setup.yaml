@@ -13,6 +13,15 @@ name: 3d-setup
 - tapOn:
     text: "Open"
     optional: true
+# The "Open in Henna Trace?" alert can come after the optional tap above (run 48474091149: still on screen at the
+# OK wait, so the link never opened): wait for it (or for the result) and tap it again.
+- extendedWaitUntil:
+    visible: "Open in.*|OK .*"
+    timeout: 20000
+    optional: true
+- tapOn:
+    text: "Open"
+    optional: true
 # Wait until the sample is fully loaded ("OK {…}", or "ERR …" = fail here with the message on screen) BEFORE My henna
 # mounts: results arriving one by one while it is open moved its list (run 48256790553: all 6 cells there, the
 # "6 results" header scrolled off — FlashList keeps the first visible item in place as newer rows land above it).
@@ -27,6 +36,15 @@ name: 3d-setup
     maxRetries: 2
     commands:
       - openLink: hennatrace://my-henna
+- tapOn:
+    text: "Open"
+    optional: true
+# The "Open in Henna Trace?" alert can come after the optional tap above (run 48474091149: still on screen at the
+# OK wait, so the link never opened): wait for it (or for the result) and tap it again.
+- extendedWaitUntil:
+    visible: "Open in.*|.*6 results.*"
+    timeout: 20000
+    optional: true
 - tapOn:
     text: "Open"
     optional: true
