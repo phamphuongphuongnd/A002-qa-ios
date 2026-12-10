@@ -83,13 +83,21 @@ name: 3d-actions
 - retry:
     maxRetries: 2
     commands:
-      - openLink: hennatrace://settings/backup
+      # simctl can time out (NSPOSIX 60) although the app did open the link (run 48483348508): tolerate it and wait
+      # for the screen below instead.
+      - openLink:
+          link: hennatrace://settings/backup
+          optional: true
 - tapOn:
     text: "Open"
     optional: true
 - tapOn:
     text: "Discard"
     optional: true
+- extendedWaitUntil:
+    visible:
+      id: "back-up-now"
+    timeout: 30000
 - waitForAnimationToEnd:
     timeout: 8000
 - tapOn:

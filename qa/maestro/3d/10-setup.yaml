@@ -25,10 +25,10 @@ name: 3d-setup
 # Wait until the sample is fully loaded ("OK {…}", or "ERR …" = fail here with the message on screen) BEFORE My henna
 # mounts: results arriving one by one while it is open moved its list (run 48256790553: all 6 cells there, the
 # "6 results" header scrolled off — FlashList keeps the first visible item in place as newer rows land above it).
+# By its text only: on iOS this <Text testID="sample-msg"> shows no identifier in the hierarchy (run 48483348508: the
+# "OK {…}" line was on screen, the id + text wait still failed).
 - extendedWaitUntil:
-    visible:
-      text: "OK .*"
-      id: "sample-msg"
+    visible: "OK .*"
     timeout: 120000
 - takeScreenshot: 00-sample
 # simctl openurl sometimes times out (NSPOSIX 60) on CI: retry.
