@@ -5,7 +5,7 @@
  */
 import { useRouter } from 'expo-router';
 import { useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { markTablesChanged } from '@/db';
@@ -18,7 +18,8 @@ import { useTheme } from '@/theme';
 import { Button, Icon, Note, TextField, Txt, showToast, type IconName } from '@/ui';
 
 import { AppBar, COLUMN_MAX, Page } from './AppBar';
-import { useAndroidKeyboardRoom } from './keyboardRoom';
+import { useRevealFocused } from '@/ui/keyboard';
+import { useAndroidKeyboardRoom, useIosKeyboardFrame } from './keyboardRoom';
 
 const ITEMS: [IconName, 'results' | 'designs' | 'favorites' | 'settings'][] = [
   ['image', 'results'],
@@ -32,6 +33,8 @@ export function DeleteAllScreen() {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const kbRoom = useAndroidKeyboardRoom(scroll);
+  const kbFrame = useIosKeyboardFrame();
+  useRevealFocused(scroll, true);
   const { colors, space } = useTheme();
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,7 +60,7 @@ export function DeleteAllScreen() {
   return (
     <Page>
       <AppBar title={t('settings:s19.title')} onLeft={() => router.back()} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View {...kbFrame}>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingBottom: kbRoom + insets.bottom + 16, gap: space[4] }]}>
           <View style={[styles.disc, { backgroundColor: colors.paperSunken }]}>
             <Icon name="trash" size={30} color={colors.dangerText} />
@@ -94,7 +97,7 @@ export function DeleteAllScreen() {
           <View style={{ flexGrow: 1 }} />
           <Button label={busy ? t('settings:s19.deleting') : t('settings:s19.button')} variant="danger" block disabled={!ok || busy} loading={busy} onPress={run} testID="delete-everything" />
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
     </Page>
   );
 }

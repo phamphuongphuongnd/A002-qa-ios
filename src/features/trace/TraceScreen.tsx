@@ -325,7 +325,7 @@ export function TraceScreen() {
         router.replace(href);
       } else router.push(href);
     })();
-  }, [phase, snap.result, tl.recorder, ref, mode, t]);
+  }, [phase, snap.result, tl.recorder, ref, mode]);
 
   // The phone filled up (A003 B-23): the recording stopped by itself. With no frame yet there is nothing to make, and the
   // recorder must be idle again; with frames the video is being made from them.

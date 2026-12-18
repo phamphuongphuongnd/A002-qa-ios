@@ -4,8 +4,10 @@
  * emulator, fact android-edge-to-edge-forms-sheets). Android: pad the scroll content by the keyboard's height and
  * scroll to the end once it is up. iOS keeps KeyboardAvoidingView "padding" (0 here).
  */
-import { useEffect, useState, type ComponentRef, type RefObject } from 'react';
-import { Dimensions, Keyboard, Platform, type ScrollView } from 'react-native';
+import { useEffect, useRef, useState, type ComponentRef, type RefObject } from 'react';
+import { Dimensions, Keyboard, Platform, type ScrollView, type View, type ViewStyle } from 'react-native';
+
+import { useKeyboardOverlap } from '@/ui/keyboard';
 
 export function useAndroidKeyboardRoom(scroll?: RefObject<ComponentRef<typeof ScrollView> | null>): number {
   const [room, setRoom] = useState(0);
@@ -25,4 +27,16 @@ export function useAndroidKeyboardRoom(scroll?: RefObject<ComponentRef<typeof Sc
     };
   }, [scroll]);
   return room;
+}
+
+/**
+ * iOS: the form's root keeps its bottom above the keyboard by the part the keyboard really covers, measured in window
+ * coordinates. `KeyboardAvoidingView` "padding" only knows where it sits inside its parent, so under a title bar it pads
+ * too little by the bar's height and the last button stays behind the keyboard (A002 iOS QA 4a/90: S-19 "Delete
+ * everything" under the keyboard; A003 S-14). Spread `props` on the root `View` (replacing the KeyboardAvoidingView).
+ */
+export function useIosKeyboardFrame(): { ref: RefObject<ComponentRef<typeof View> | null>; onLayout: () => void; style: ViewStyle } {
+  const ref = useRef<ComponentRef<typeof View>>(null);
+  const { overlap, onLayout } = useKeyboardOverlap(ref);
+  return { ref, onLayout, style: { flex: 1, paddingBottom: Platform.OS === 'ios' ? overlap : 0 } };
 }

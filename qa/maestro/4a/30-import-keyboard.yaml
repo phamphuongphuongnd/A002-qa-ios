@@ -3,6 +3,7 @@ name: 4a-30-import-keyboard
 ---
 # A002 (A003 B5): S-07 step 3 — the Save button is reachable with the keyboard open (A003 S-14: Save was behind it).
 # The button is tapped WITHOUT closing the keyboard; the design must then be in My designs under that name.
+# Photo: tile 3 of the picker = r1.jpg (prepare.sh).
 - launchApp
 - waitForAnimationToEnd:
     timeout: 20000
@@ -26,7 +27,7 @@ name: 4a-30-import-keyboard
 - waitForAnimationToEnd:
     timeout: 5000
 - tapOn:
-    point: "16%,25%"
+    point: "84%,25%"
 - extendedWaitUntil:
     visible:
       id: "next"

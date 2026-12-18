@@ -10,7 +10,7 @@
 import { Image } from 'expo-image';
 import { useRouter, type Href } from 'expo-router';
 import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
-import { ActivityIndicator, BackHandler, KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { devLog } from '@/diag/devLog';
@@ -26,7 +26,8 @@ import { Button, ConfirmDialog, DiscardDialog, IconButton, ListGroup, ListRow, N
 
 import { openAppSettings } from '../results/photosNative';
 import { AppBar, COLUMN_MAX, Page } from '../settings/AppBar';
-import { useAndroidKeyboardRoom } from '../settings/keyboardRoom';
+import { useRevealFocused } from '@/ui/keyboard';
+import { useAndroidKeyboardRoom, useIosKeyboardFrame } from '../settings/keyboardRoom';
 import { fitRect, initialCrop, RATIOS, toImagePixels, type Ratio, type Rect } from './crop';
 import { cameraNeedsExplain, cameraRefused, chooseFromPhotos, cropTo, dropKept, pendingPhoto, rotate90, takePhoto, type PickOutcome, type Picked } from './imageOps';
 import { BigChoice, CropFrame, DetailSlider, Stepper } from './ImportParts';
@@ -42,6 +43,8 @@ export function ImportScreen() {
   const insets = useSafeAreaInsets();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const kbRoom = useAndroidKeyboardRoom(scroll);
+  const kbFrame = useIosKeyboardFrame();
+  useRevealFocused(scroll, true);
   const { width: winW, height: winH } = useWindowDimensions();
   const { colors, radius, space } = useTheme();
   const col = Math.min(winW, COLUMN_MAX) - 32;
@@ -316,7 +319,7 @@ export function ImportScreen() {
     <Page>
       <AppBar title={title} onLeft={() => stepBack() || router.back()} />
       <Stepper step={step} />
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      <View {...kbFrame}>
         <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.body, { paddingBottom: kbRoom + insets.bottom + 24, gap: space[3] }]}>
           {step === 1 ? (
             <>
@@ -414,7 +417,7 @@ export function ImportScreen() {
             </>
           ) : null}
         </ScrollView>
-      </KeyboardAvoidingView>
+      </View>
       {discard}
       <DiscardDialog visible={askDiscard} title={t('results:s07.discardTitle')} body={t('results:s07.discardBody')} onKeep={() => setAskDiscard(false)} onDiscard={toChoose} />
       <ConfirmDialog
