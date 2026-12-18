@@ -163,6 +163,8 @@ for FLOW in $(ls "$DIR"/*.yaml | sort); do
   fi
   # a late system "Open in …?" prompt stays over the app after the failed run: cancel it first (best effort)
   run_capped 90 "$OUT/$NAME.dismiss.log" env PATH="$PWD/qa/xcrun-shim:$PATH" maestro --device "$UDID" test "$PWD/qa/helpers/dismiss-open-dialog.yaml" || true
+  # What the flow's files were made of may be used up by the first run (the sample data moves its pictures): put them back.
+  if [ -f "$PRE" ]; then run_capped 120 "$OUT/$NAME.pre-retry.log" env UDID="$UDID" BUNDLE="$BUNDLE" DATA="$DATA" bash "$PRE" || echo "::warning::$LANE: $NAME.pre.sh failed before the retry"; fi
   echo "::group::$LANE · maestro $NAME (retry)"
   run_flow "$FLOW" "$NAME" "$OUT/$NAME/retry"
   CODE=$?
