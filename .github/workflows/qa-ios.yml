@@ -2,18 +2,37 @@ name: QA iOS
 
 # A002 Henna Trace. Release build for the iOS Simulator (no signing, no secrets, no Apple account) + a smoke launch:
 # install on a fresh simulator, launch, wait, screenshot, fail if the app is no longer running or wrote a crash report.
-# The Maestro suite (qa/maestro, lanes device x appearance x Dynamic Type) is added in Phase 4 on top of the same build
-# job (pattern: apps/A010-terpbook/.github/workflows/qa-ios.yml, fact ios-qa-github-actions).
+# Then the lane's Maestro flows, if any: qa/maestro/<lane>/*.yaml (qa/run-lane.sh; screenshots in the artifact under
+# out/<lane>/png).
+# - qa-ios/<lane>: one job — build + smoke + that lane's flows on the same runner.
+# - qa-ios/dev (the merged dev), or a manual run (workflow_dispatch): EVERY qa/maestro/*/ lane IN PARALLEL. Job `build` builds the .app once (+ smoke launch)
+#   and uploads it (qa-ios-app-<run>); job `lanes` is a matrix over the lane folders (found by `build`), one macOS
+#   runner + one fresh simulator per lane, fail-fast off (a failing lane never stops the others), each with its own
+#   evidence (qa-ios-small-<run>-<lane>, qa-ios-lane-<run>-<lane>); job `summary` (Linux) gathers them into
+#   qa-ios-small-<run> (summary.txt + <lane>/… + build/…, the layout of the old out/dev) and the run page, and is red
+#   when the build or any lane failed or never reported.
+# QA builds keep the dev / QA routes (app/dev/*) with EXPO_PUBLIC_DEV_BENCH=1 — this workflow only; a store build has them
+# redirect home (src/__tests__/devRoutesGate.test.ts).
 # The simulator has NO camera: S-05 Trace shows "Camera is off" there — camera paths are ⏭ on iOS until a device exists.
-# Manual only: a private repo bills macOS minutes x10. Never runs on dev / main pushes.
-# workflow_dispatch needs this file on the default branch (main); until then a run is started by pushing the tested
-# commit to a branch `qa-ios/<lane>` on purpose (git push origin <commit>:refs/heads/qa-ios/<lane>, e.g. qa-ios/2d).
+# Manual only: never runs on dev / main pushes.
+# A failed flow runs once more on its own (qa/run-lane.sh): passing then = ⚠ "retry passed" in summary.txt, not red.
+# Re-run only what failed — manual run (workflow_dispatch) with inputs `lanes` (e.g. 3c,3d) and `flows` (globs on the
+# flow name, e.g. 30-*,40-save; *-setup flows always run). workflow_dispatch ONLY works once this file is on the
+# default branch `main` (after dev → main): `gh workflow run qa-ios.yml -R <repo> --ref <branch> -f lanes=3c -f flows=40-save`.
+# Until then a run is started by pushing the tested commit to a branch `qa-ios/<lane>` on purpose
+# (git push origin <commit>:refs/heads/qa-ios/<lane>, e.g. qa-ios/dev or qa-ios/2d).
 # Each lane has its own concurrency group, so lanes never cancel each other; a new push on the same lane cancels the old run.
 on:
   push:
     branches: ['qa-ios/**']  # never a plain `qa-ios` branch: git refuses qa-ios/<lane> while it exists
   workflow_dispatch:
     inputs:
+      lanes:
+        description: 'Lanes to run, comma list (qa/maestro/<lane>/, e.g. 3c,3d); empty = every lane'
+        default: ''
+      flows:
+        description: 'Flows to run in those lanes, comma list of globs on the name (e.g. 30-*,40-save); empty = all. *-setup flows always run'
+        default: ''
       runner:
         description: 'macOS runner label'
         default: 'macos-26'
@@ -25,13 +44,49 @@ concurrency:
   group: qa-ios-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+  MAESTRO_CLI_ANALYSIS_NOTIFICATION_DISABLED: 'true'
+  # The XCTest driver of a fresh simulator on a busy runner can take minutes to come up (A001: "iOS driver not ready").
+  MAESTRO_DRIVER_STARTUP_TIMEOUT: '480000'
+
 jobs:
   build:
     name: Build simulator app + smoke launch
     runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 100
+    outputs:
+      # qa-ios/dev / manual run only: the lane folders as a JSON list for the `lanes` matrix, e.g. ["2d","3b","3c","3d"];
+      # else [].
+      lanes: ${{ steps.lane.outputs.lanes }}
     steps:
       - uses: actions/checkout@v4
+
+      # qa-ios/dev: every qa/maestro/*/ folder with flows → output `lanes` (the `lanes` matrix runs them, not this job).
+      # Manual run: the same, only the lanes named in input `lanes` (unknown names ignored).
+      # qa-ios/<lane>: QA_RUN_LANES=<lane> when it has flows → run in this job after the smoke launch.
+      - name: Lane (qa-ios/<lane> → QA_LANE; flows in qa/maestro/<lane>/; dev / manual = lanes in parallel)
+        id: lane
+        env:
+          LANES_IN: ${{ inputs.lanes }}
+        run: |
+          LANE="${GITHUB_REF_NAME#qa-ios/}"
+          echo "QA_LANE=$LANE" >> "$GITHUB_ENV"
+          ALL=$(for d in qa/maestro/*/; do ls "$d"*.yaml >/dev/null 2>&1 && basename "$d"; done | sort)
+          LANES=""; JSON='[]'
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            WANT=$(echo "${LANES_IN:-}" | tr ', ' '\n\n' | grep -v '^$' || true)
+            if [ -n "$WANT" ]; then ALL=$(printf '%s\n' $ALL | grep -Fx -f <(printf '%s\n' $WANT) || true); fi
+            JSON=$(printf '%s\n' $ALL | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))')
+            if [ "$JSON" = "[]" ]; then echo "::error::no lane matches input lanes='$LANES_IN'"; exit 1; fi
+          elif [ "$LANE" = "dev" ]; then
+            JSON=$(printf '%s\n' $ALL | python3 -c 'import json,sys; print(json.dumps(sys.stdin.read().split()))')
+          elif ls qa/maestro/"$LANE"/*.yaml >/dev/null 2>&1; then
+            LANES="$LANE"
+          fi
+          echo "QA_RUN_LANES=$LANES" >> "$GITHUB_ENV"
+          echo "lanes=$JSON" >> "$GITHUB_OUTPUT"
+          echo "flows in this job: ${LANES:-none} · parallel lanes (dev): $JSON"
 
       - name: Toolchain
         id: tool
@@ -45,7 +100,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: build/app
-          key: qa-ios-app-${{ steps.tool.outputs.xcode }}-${{ hashFiles('package-lock.json', 'app.json', 'index.ts', 'babel.config.js', 'metro.config.js', 'tsconfig.json', 'app/**', 'src/**', 'assets/**', 'modules/**', 'plugins/**', 'drizzle/**') }}
+          key: qa-ios-app-qa-${{ steps.tool.outputs.xcode }}-${{ hashFiles('package-lock.json', 'app.json', 'index.ts', 'babel.config.js', 'metro.config.js', 'tsconfig.json', 'app/**', 'src/**', 'assets/**', 'modules/**', 'plugins/**', 'drizzle/**') }}
 
       - uses: actions/setup-node@v4
         if: steps.appcache.outputs.cache-hit != 'true'
@@ -84,25 +139,32 @@ jobs:
           done
           exit 1
 
-      - name: Local modules linked (ios-files, hennatrace-crypto)
+      - name: Local modules linked (ios-files, hennatrace-crypto, henna-timelapse)
         if: steps.appcache.outputs.cache-hit != 'true'
         run: |
-          for m in IosFiles HennatraceCrypto; do
+          for m in IosFiles HennatraceCrypto HennaTimelapse; do
             grep -q "$m" ios/Podfile.lock && echo "$m pod linked" || { echo "::error::$m not autolinked"; exit 1; }
           done
 
-      - name: Info.plist permission strings (camera + add-only photos; no library read, no microphone)
+      - name: Info.plist permission strings (camera + add-only photos; mic / library-read only as honest "not used" strings)
         if: steps.appcache.outputs.cache-hit != 'true'
         run: |
           PLIST=$(ls ios/*/Info.plist | grep -v Pods | head -1)
-          /usr/libexec/PlistBuddy -c 'Print :NSCameraUsageDescription' "$PLIST"
-          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryAddUsageDescription' "$PLIST"
-          for k in NSPhotoLibraryUsageDescription NSMicrophoneUsageDescription; do
+          for k in NSCameraUsageDescription NSPhotoLibraryAddUsageDescription NSMicrophoneUsageDescription NSPhotoLibraryUsageDescription; do
+            /usr/libexec/PlistBuddy -c "Print :$k" "$PLIST" || { echo "::error::$k missing"; exit 1; }
+          done
+          # the two "not used" strings must say so (qa/check-store-config.sh checks the built app in full afterwards)
+          /usr/libexec/PlistBuddy -c 'Print :NSMicrophoneUsageDescription' "$PLIST" | grep -qi 'does not record audio' || { echo "::error::mic string must say the app does not record audio"; exit 1; }
+          /usr/libexec/PlistBuddy -c 'Print :NSPhotoLibraryUsageDescription' "$PLIST" | grep -qi 'does not read your photo library' || { echo "::error::photo string must say the app does not read the library"; exit 1; }
+          for k in NSLocationWhenInUseUsageDescription NSLocationAlwaysUsageDescription NSUserTrackingUsageDescription NSContactsUsageDescription NSLocalNetworkUsageDescription NSBonjourServices; do
             if /usr/libexec/PlistBuddy -c "Print :$k" "$PLIST" >/dev/null 2>&1; then echo "::error::$k must not be declared"; exit 1; fi
           done
 
       - name: xcodebuild Release (simulator, unsigned)
         if: steps.appcache.outputs.cache-hit != 'true'
+        env:
+          # QA builds only: keep the dev / QA routes (app/dev/*: 2D bench, 3C onboarding, 3D sample) in this Release build.
+          EXPO_PUBLIC_DEV_BENCH: '1'
         run: |
           mkdir -p build
           WS=$(ls -d ios/*.xcworkspace | head -1)
@@ -128,6 +190,7 @@ jobs:
           name: qa-ios-buildlog-${{ github.run_number }}
           path: build/xcodebuild.log
           retention-days: 5
+          overwrite: true
 
       - name: Save built app
         if: steps.appcache.outputs.cache-hit != 'true'
@@ -135,6 +198,26 @@ jobs:
         with:
           path: build/app
           key: ${{ steps.appcache.outputs.cache-primary-key }}
+
+      # Step 6 store config (app.json ios.privacyManifests + plugins/withIosStorePlist.js), checked in the BUILT .app so a
+      # cached app is checked too: privacy manifest, Info.plist keys, required-reason / protected-resource API symbols.
+      - name: Store config in the built app (privacy manifest, Info.plist, API symbols)
+        # Reported, not blocking: the lanes still get the app (the ::error:: lines and the job summary say what is wrong).
+        continue-on-error: true
+        run: bash qa/check-store-config.sh "$(ls -d build/app/*.app | head -1)" ios
+
+      - name: Upload store config report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ios-store-config
+          path: |
+            out/store-config.txt
+            out/PrivacyInfo.xml
+            out/imports.txt
+          if-no-files-found: ignore
+          retention-days: 3
+          overwrite: true
 
       - name: Smoke launch on a fresh simulator
         env:
@@ -160,6 +243,73 @@ jobs:
           xcrun simctl shutdown "$UDID" || true
           if [ "$CRASHES" != "0" ] || [ "$RUNNING" = "0" ]; then echo "::error::app crashed or exited on launch"; exit 1; fi
 
+      # qa-ios/dev: the smoke-tested .app for the `lanes` matrix, as one tarball (keeps the executable bits and symlinks
+      # that an artifact of the bare .app folder would lose).
+      - name: Pack the app for the lanes
+        if: steps.lane.outputs.lanes != '[]'
+        run: tar -czf build/app.tgz -C build/app .
+
+      - name: Upload the app for the lanes
+        if: steps.lane.outputs.lanes != '[]'
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ios-app-${{ github.run_number }}
+          path: build/app.tgz
+          retention-days: 1
+          overwrite: true
+
+      - uses: actions/setup-java@v4
+        if: env.QA_RUN_LANES != ''
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Maestro 2.12.1
+        if: env.QA_RUN_LANES != ''
+        run: |
+          curl -fsSL -o /tmp/maestro.zip "https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip"
+          unzip -q /tmp/maestro.zip -d "$HOME/maestro-cli"
+          BIN=$(dirname "$(find "$HOME/maestro-cli" -path '*/bin/maestro' -type f | head -1)")
+          echo "$BIN" >> "$GITHUB_PATH"
+          "$BIN/maestro" --version
+
+      # qa-ios/<lane> only. qa/run-lane.sh (a failed flow runs once more): fresh simulator, prepare.sh, flows in name order with dark / xxxl looks,
+      # check.sh, summary, simulator deleted. Deep links show "Open in “Henna Trace”?" on iOS: a flow taps
+      # `text: "Open"` (optional) after each openLink. Every flow is capped at FLOW_TIMEOUT s (process group killed).
+      # The job fails when a flow / check failed or the app crashed; the evidence is uploaded either way.
+      - name: Maestro lane flows (qa/maestro/<lane>)
+        if: env.QA_RUN_LANES != ''
+        # Below the job limit, so the evidence upload still runs when the lane overruns.
+        timeout-minutes: 70
+        env:
+          DEVICE: ${{ inputs.device || 'iPhone 16' }}
+          FLOW_TIMEOUT: '900'
+          # 60 min of the step's 70: no flow retry starts after that.
+          LANE_BUDGET: '3600'
+        run: |
+          export APP=$(ls -d build/app/*.app | head -1)
+          FAILED=""
+          for L in $QA_RUN_LANES; do
+            bash qa/run-lane.sh "$L" "out/$L" || FAILED="$FAILED $L"
+          done
+          if [ -n "$FAILED" ]; then echo "::error::lanes failed:$FAILED"; exit 1; fi
+
+      # Slow connections: summaries, log tails, failure texts and every picture as a ≤ 480 px JPEG (a few MB), uploaded
+      # before the full evidence so it is there even when that upload is slow. On qa-ios/dev this one is `-build`
+      # (smoke only); the `summary` job publishes the gathered qa-ios-small-<run>.
+      - name: Small evidence (summaries + small JPEGs)
+        if: always()
+        run: bash qa/small-evidence.sh out small
+
+      - name: Upload small evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ios-small-${{ github.run_number }}${{ steps.lane.outputs.lanes != '[]' && '-build' || '' }}
+          path: small
+          retention-days: 7
+          overwrite: true
+
       - name: Upload smoke evidence
         if: always()
         uses: actions/upload-artifact@v4
@@ -167,3 +317,142 @@ jobs:
           name: qa-ios-smoke-${{ github.run_number }}
           path: out
           retention-days: 7
+          overwrite: true
+
+  # qa-ios/dev / manual run: one macOS runner per lane, all at once, on the .app the `build` job smoke-tested.
+  lanes:
+    name: Lane ${{ matrix.lane }}
+    needs: build
+    if: needs.build.outputs.lanes != '' && needs.build.outputs.lanes != '[]'
+    runs-on: ${{ inputs.runner || 'macos-26' }}
+    timeout-minutes: 110
+    strategy:
+      fail-fast: false
+      matrix:
+        lane: ${{ fromJSON(needs.build.outputs.lanes) }}
+    env:
+      LANE: ${{ matrix.lane }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download the app
+        uses: actions/download-artifact@v4
+        with:
+          name: qa-ios-app-${{ github.run_number }}
+          path: build
+
+      - name: Unpack the app
+        run: |
+          mkdir -p build/app
+          tar -xzf build/app.tgz -C build/app
+          ls -d build/app/*.app
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Install Maestro 2.12.1
+        run: |
+          curl -fsSL -o /tmp/maestro.zip "https://github.com/mobile-dev-inc/maestro/releases/download/cli-2.12.1/maestro.zip"
+          unzip -q /tmp/maestro.zip -d "$HOME/maestro-cli"
+          BIN=$(dirname "$(find "$HOME/maestro-cli" -path '*/bin/maestro' -type f | head -1)")
+          echo "$BIN" >> "$GITHUB_PATH"
+          "$BIN/maestro" --version
+
+      # qa/run-lane.sh as on qa-ios/<lane>: fresh simulator, prepare.sh, flows (each capped at FLOW_TIMEOUT s, process
+      # group killed; a failed one run once more), check.sh, summary. A missing clip / a retry that passed is only a
+      # warning in summary.txt.
+      - name: Maestro lane flows
+        id: run
+        # Below the job limit, so the evidence upload still runs when the lane overruns.
+        timeout-minutes: 90
+        env:
+          DEVICE: ${{ inputs.device || 'iPhone 16' }}
+          FLOW_TIMEOUT: '900'
+          # 80 min of the step's 90: no flow retry starts after that.
+          LANE_BUDGET: '4800'
+          # Manual run: only these flows (globs), *-setup flows always (qa/run-lane.sh).
+          QA_FLOWS: ${{ inputs.flows }}
+        run: |
+          export APP=$(ls -d build/app/*.app | head -1)
+          bash qa/run-lane.sh "$LANE" "out/$LANE"
+
+      # result.txt = the flows step's outcome (success / failure / cancelled / skipped), read by the `summary` job.
+      - name: Small evidence (summaries + small JPEGs)
+        if: always()
+        env:
+          OUTCOME: ${{ steps.run.outcome }}
+        run: |
+          bash qa/small-evidence.sh out small
+          mkdir -p "small/$LANE"
+          echo "${OUTCOME:-skipped}" > "small/$LANE/result.txt"
+
+      - name: Upload small evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ios-small-${{ github.run_number }}-${{ matrix.lane }}
+          path: small
+          retention-days: 7
+          overwrite: true
+
+      - name: Upload lane evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ios-lane-${{ github.run_number }}-${{ matrix.lane }}
+          path: out
+          retention-days: 7
+          overwrite: true
+
+  # qa-ios/dev / manual run: every lane's summary in one place (Linux, no macOS minutes). Red when the build or any lane failed, or a
+  # lane left no result (job cancelled / timed out before its evidence step).
+  summary:
+    name: Summary (all lanes)
+    needs: [build, lanes]
+    if: ${{ !cancelled() && (github.ref_name == 'qa-ios/dev' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Download every lane's small evidence
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          pattern: qa-ios-small-${{ github.run_number }}-*
+          path: parts
+
+      - name: Gather
+        env:
+          RUN: ${{ github.run_number }}
+          LANES_JSON: ${{ needs.build.outputs.lanes }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          mkdir -p small/build
+          LANES=$(python3 -c 'import json,os; print(" ".join(json.loads(os.environ.get("LANES_JSON") or "[]")))')
+          [ -d "parts/qa-ios-small-$RUN-build" ] && cp -R "parts/qa-ios-small-$RUN-build/." small/build/
+          S=small/summary.txt
+          echo "build + smoke launch: $BUILD" > "$S"
+          [ -f small/build/summary.txt ] && sed 's/^/  /' small/build/summary.txt >> "$S"
+          FAILED=""
+          for L in $LANES; do
+            P="parts/qa-ios-small-$RUN-$L"
+            [ -d "$P" ] && cp -R "$P/." small/
+            R=$(cat "small/$L/result.txt" 2>/dev/null || echo "no result")
+            if [ -f "small/$L/summary.txt" ]; then cat "small/$L/summary.txt" >> "$S"; else echo "$L: no summary.txt" >> "$S"; fi
+            if [ "$R" != "success" ]; then FAILED="$FAILED $L"; echo "  $L: $R" >> "$S"; fi
+          done
+          echo "dev: lanes $LANES · failed:${FAILED:- none}" >> "$S"
+          cat "$S"
+          { echo '```'; cat "$S"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$BUILD" != "success" ]; then echo "::error::build / smoke launch: $BUILD"; exit 1; fi
+          if [ -n "$FAILED" ]; then echo "::error::lanes failed:$FAILED"; exit 1; fi
+
+      - name: Upload gathered small evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: qa-ios-small-${{ github.run_number }}
+          path: small
+          retention-days: 7
+          overwrite: true

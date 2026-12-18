@@ -1,0 +1,48 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-design-failed
+---
+# TC-153: a My design whose image file is gone (row inserted by 40-design-failed.pre.sh, no PNG) → S-05 Trace and S-06
+# Lightbox show "Couldn't open this design" + Go back, not a blank camera / endless loading.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink:
+          link: hennatrace://trace?design=user:900&mode=hand
+          optional: true
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "Couldn.t open this design"
+    timeout: 30000
+- takeScreenshot: f1-s05-design-failed
+- tapOn:
+    text: "Go back"
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "Couldn.t open this design"
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink:
+          link: hennatrace://lightbox?design=user:900
+          optional: true
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "Couldn.t open this design"
+    timeout: 30000
+- takeScreenshot: f2-s06-design-failed
+- tapOn:
+    text: "Go back"
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 5000
+- assertNotVisible: "Couldn.t open this design"

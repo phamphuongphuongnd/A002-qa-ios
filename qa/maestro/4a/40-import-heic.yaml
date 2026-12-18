@@ -1,0 +1,122 @@
+appId: com.mandaglobalvn.hennatrace
+name: 4a-40-import-heic
+---
+# S-07 with two HEIC photos of 12 MP (40-import-heic.pre.sh): one stored on its side with EXIF orientation 6 (must open
+# upright, the red bar at the top). The two newest photos are the first two tiles. S-07 must never stay on a picture that
+# does not open: Crop, or "Couldn't open this image" (the app waits 30 s at most).
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-index"
+    optional: true
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://import
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "choose-photos"
+    timeout: 30000
+- tapOn:
+    id: "choose-photos"
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 40-picker-first
+- tapOn:
+    point: "16%,25%"
+# A002 B5-07 (A003 B-26): never stuck on a picture that does not open. Within 30 s S-07 shows Crop (the "Next" button) or
+# "Couldn't open this image". A real iPhone must always reach Crop; the simulator's HEIC decoder often does not.
+- extendedWaitUntil:
+    visible:
+      id: "next"
+    optional: true
+    timeout: 45000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 40-crop-first
+- runFlow:
+    when:
+      notVisible:
+        id: "next"
+    commands:
+      - assertVisible: "Couldn.t open this image"
+- runFlow:
+    when:
+      visible:
+        id: "next"
+    commands:
+      - tapOn:
+          id: "next"
+      - extendedWaitUntil:
+          visible:
+            id: "design-name"
+          timeout: 150000
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - takeScreenshot: 40-lines-first
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: "tab-index"
+    optional: true
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://import
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "choose-photos"
+    timeout: 30000
+- tapOn:
+    id: "choose-photos"
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 40-picker-second
+- tapOn:
+    point: "50%,25%"
+# A002 B5-07 (A003 B-26): never stuck on a picture that does not open. Within 30 s S-07 shows Crop (the "Next" button) or
+# "Couldn't open this image". A real iPhone must always reach Crop; the simulator's HEIC decoder often does not.
+- extendedWaitUntil:
+    visible:
+      id: "next"
+    optional: true
+    timeout: 45000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 40-crop-second
+- runFlow:
+    when:
+      notVisible:
+        id: "next"
+    commands:
+      - assertVisible: "Couldn.t open this image"
+- runFlow:
+    when:
+      visible:
+        id: "next"
+    commands:
+      - tapOn:
+          id: "next"
+      - extendedWaitUntil:
+          visible:
+            id: "design-name"
+          timeout: 150000
+      - waitForAnimationToEnd:
+          timeout: 8000
+      - takeScreenshot: 40-lines-second

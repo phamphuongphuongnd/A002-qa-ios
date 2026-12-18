@@ -71,31 +71,33 @@ export function PatternCard({
   testID?: string;
 }) {
   const { colors, radius, space } = useTheme();
+  // The ♡ is a SIBLING drawn over the card, not a child: on iOS a pressable card is one accessibility element and
+  // hides the buttons inside it (VoiceOver / Maestro could not reach the heart — 3B iOS run 48214256114).
   return (
-    <Card onPress={onPress} accessibilityLabel={meta ? `${name}, ${meta}` : name} style={style} testID={testID}>
-      <View style={[styles.img, { aspectRatio, backgroundColor: colors.paperSunken, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg }]}>
-        {art}
-        {onToggleFavorite ? (
-          <IconButton
-            icon={favorite ? 'heartFill' : 'heart'}
-            tone="raised"
-            color={colors.hennaText}
-            selected={!!favorite}
-            accessibilityLabel={favorite ? t('common:ui.favoriteRemove') : t('common:ui.favoriteAdd')}
-            onPress={onToggleFavorite}
-            style={styles.heart}
-          />
-        ) : null}
-      </View>
-      <View style={{ padding: space[3], gap: 2 }}>
-        <Txt variant="label">{name}</Txt>
-        {meta ? (
-          <Txt variant="bodySm" color="inkMuted">
-            {meta}
-          </Txt>
-        ) : null}
-      </View>
-    </Card>
+    <View style={style} testID={testID}>
+      <Card onPress={onPress} accessibilityLabel={meta ? `${name}, ${meta}` : name}>
+        <View style={[styles.img, { aspectRatio, backgroundColor: colors.paperSunken, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg }]}>{art}</View>
+        <View style={{ padding: space[3], gap: 2 }}>
+          <Txt variant="label">{name}</Txt>
+          {meta ? (
+            <Txt variant="bodySm" color="inkMuted">
+              {meta}
+            </Txt>
+          ) : null}
+        </View>
+      </Card>
+      {onToggleFavorite ? (
+        <IconButton
+          icon={favorite ? 'heartFill' : 'heart'}
+          tone="raised"
+          color={colors.hennaText}
+          selected={!!favorite}
+          accessibilityLabel={favorite ? t('common:ui.favoriteRemove') : t('common:ui.favoriteAdd')}
+          onPress={onToggleFavorite}
+          style={styles.heart}
+        />
+      ) : null}
+    </View>
   );
 }
 

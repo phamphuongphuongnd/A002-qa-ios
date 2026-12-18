@@ -16,6 +16,8 @@
  *   as hardware (uses-feature below): Lightbox and "Choose from photos" work without a camera.
  * - WRITE_EXTERNAL_STORAGE maxSdkVersion 28 — "Save to Photos" (expo-media-library, writeOnly) and picker camera photos
  *   on Android 9 and older. On Android 10+ MediaStore needs no permission.
+ * - VIBRATE (haptics) and WAKE_LOCK (media3-exoplayer, expo-video playback) come from libraries; both are normal
+ *   permissions that need no Data safety / permission declaration.
  * Re-run `aapt2 dump permissions` on the store build before Play Data safety.
  */
 const fs = require('fs');
@@ -26,6 +28,9 @@ const REMOVE = [
   // Network: the app never goes online. Dev builds need it for Metro.
   'android.permission.INTERNET',
   'android.permission.ACCESS_WIFI_STATE',
+  // expo-image (Glide) adds it only to watch connectivity for web-image retries; Henna Trace loads no web image (Step 6:
+  // merged-manifest blame). Glide skips its connectivity monitor when the permission is absent.
+  'android.permission.ACCESS_NETWORK_STATE',
   // Dev menu overlay.
   'android.permission.SYSTEM_ALERT_WINDOW',
   // No foreground service (B-104: Play asks a foreground-service type declaration on Android 14+).

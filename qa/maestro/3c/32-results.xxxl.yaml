@@ -1,0 +1,49 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-results-xxxl
+---
+# S-08 Save result (sheet) with a sample photo, S-09 Timelapse preview with a recorded MP4 (prepare.sh copies them and
+# writes their file:// URIs in place of the __QA__ marker).
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://save-result?photo=__QA__%2Fphoto-xxxl.jpg&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s08-a-xxxl
+- tapOn:
+    id: "occasion-eid"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    id: "date-field"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: s08-b-calendar-xxxl
+# Close the in-app calendar by picking a day (it has no "Today" button: the open calendar hid Save — dev run
+# 48475720535 40-save). Ids are day-YYYY-MM-DD; the first one is the 1st of this month.
+- tapOn:
+    id: "day-.*"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 3000
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://timelapse?video=__QA__%2Fvideo-xxxl.mp4&design=catalog:palm-lotus-01
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 10000
+- takeScreenshot: s09-a-xxxl

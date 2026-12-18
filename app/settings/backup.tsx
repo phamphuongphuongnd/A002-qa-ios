@@ -1,6 +1,13 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Stack } from 'expo-router';
 
-/** S-14 Backup & restore (product.md §5). */
-export default function BackupScreen() {
-  return <Placeholder id="S-14" name="Backup & restore" />;
+import { BackupScreen } from '@/features/settings/BackupScreen';
+
+/** S-14 Backup & restore (product.md §5) — mockup app bar, no native header. */
+export default function BackupRoute() {
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <BackupScreen />
+    </>
+  );
 }

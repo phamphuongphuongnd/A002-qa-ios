@@ -1,0 +1,32 @@
+appId: com.mandaglobalvn.hennatrace
+name: 4a-90-keyboard-delete-all
+---
+# A002 (A003 S-14): S-19 — the Delete button is reachable with the keyboard open. Last flow of the lane: it erases the data.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://settings/delete-all
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "delete-confirm"
+    timeout: 30000
+- tapOn:
+    id: "delete-confirm"
+- inputText: "DELETE"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 90-keyboard-open
+# The button is tapped without closing the keyboard; the app then returns to the first screen (S-01).
+- tapOn:
+    id: "delete-everything"
+- extendedWaitUntil:
+    visible: "Trace henna like a pro"
+    timeout: 60000
+- takeScreenshot: 90-erased

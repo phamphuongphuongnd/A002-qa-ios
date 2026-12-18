@@ -9,7 +9,8 @@ import { defaultNS, namespaces, resources } from './resources';
  * Keys from another namespace: `t('common:actions.save')`.
  */
 const i18n = createInstance();
-i18n.use(initReactI18next).init({
+// initAsync: false → init finishes synchronously; the returned promise carries nothing.
+void i18n.use(initReactI18next).init({
   lng: 'en',
   fallbackLng: 'en',
   supportedLngs: ['en'],

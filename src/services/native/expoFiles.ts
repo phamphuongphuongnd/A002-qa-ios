@@ -5,7 +5,10 @@
 import { Directory, File, Paths } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
+import { adoptFile, type AdoptOps } from '../adoptFile';
 import type { FileStore, ImageTools } from '../ports';
+
+import { bytesUnder, filesUnder } from './dirs';
 
 const fileAt = (path: string) => new File(Paths.document, path);
 const dirAt = (path: string) => new Directory(Paths.document, path);
@@ -16,12 +19,34 @@ function ensureParent(path: string) {
   if (parts.length) new Directory(Paths.document, ...parts).create({ idempotent: true, intermediates: true });
 }
 
-function walk(dir: Directory, prefix: string, out: string[]) {
-  for (const item of dir.list()) {
-    if (item instanceof Directory) walk(item, `${prefix}/${item.name}`, out);
-    else out.push(`${prefix}/${item.name}`);
-  }
-}
+/** files/ ← cache by copy, not move (a moved file stays "Cache" in Android's App info): ../adoptFile.ts. */
+const adoptOps: AdoptOps = {
+  async copy(fromUri, toPath) {
+    ensureParent(toPath);
+    await new File(fromUri).copy(fileAt(toPath), { overwrite: true });
+  },
+  async move(fromUri, toPath) {
+    ensureParent(toPath);
+    // move() is a Promise in expo-file-system 58: resolved = the file is at `toPath`.
+    await new File(fromUri).move(fileAt(toPath), { overwrite: true });
+  },
+  uriOf: (path) => fileAt(path).uri,
+  deletePath(path) {
+    try {
+      const f = fileAt(path);
+      if (f.exists) f.delete();
+    } catch {
+      // Already gone.
+    }
+  },
+  deleteUri(uri) {
+    const f = new File(uri);
+    if (f.exists) f.delete();
+  },
+};
+
+/** Brings a file from anywhere (camera / manipulator output in the cache) to `path` in files/; resolves with "delete the original". */
+export const adoptIntoFiles = (fromUri: string, path: string) => adoptFile(adoptOps, fromUri, path);
 
 export const expoFileStore: FileStore = {
   exists(path) {
@@ -41,19 +66,13 @@ export const expoFileStore: FileStore = {
   },
   list(dir) {
     try {
-      const d = dirAt(dir);
-      if (!d.exists) return [];
-      const out: string[] = [];
-      walk(d, dir, out);
-      return out;
+      return filesUnder(dir);
     } catch {
       return [];
     }
   },
-  importFile(fromUri, path) {
-    ensureParent(path);
-    new File(fromUri).move(fileAt(path), { overwrite: true });
-  },
+  dirSize: bytesUnder,
+  importFile: (fromUri, path) => adoptIntoFiles(fromUri, path),
   deleteFile(path) {
     try {
       const f = fileAt(path);
@@ -78,10 +97,12 @@ export const expoImageTools: ImageTools = {
   async makeThumb(fromPath, toPath, maxEdge) {
     try {
       // Downsampled while decoding: a 2,560 px photo is never loaded whole for a 512 px thumb.
-      const ref = await ImageManipulator.manipulate(fileAt(fromPath).uri, { maxWidth: maxEdge, maxHeight: maxEdge }).renderAsync();
+      const ctx = ImageManipulator.manipulate(fileAt(fromPath).uri, { maxWidth: maxEdge, maxHeight: maxEdge });
+      const ref = await ctx.renderAsync();
       const out = await ref.saveAsync({ compress: 0.8, format: SaveFormat.JPEG });
-      ensureParent(toPath);
-      new File(out.uri).move(fileAt(toPath), { overwrite: true });
+      ref.release();
+      ctx.release();
+      (await adoptIntoFiles(out.uri, toPath))();
       return true;
     } catch {
       return false;

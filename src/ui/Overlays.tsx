@@ -66,15 +66,17 @@ export function DialogCard({ title, body, cancelLabel, confirmLabel, destructive
 }
 
 /**
- * Confirm dialog: safe button left, destructive (red) right; scrim tap / back = cancel (product.md §5.0).
+ * Confirm dialog: safe button left, destructive (red) right; scrim tap / back = cancel, or `onDismiss` when both buttons do
+ * something that must be meant (product.md §5.0).
  * `<ConfirmDialog visible={open} title="Delete this result?" body="… Copies already saved to Photos are not deleted."
  *   confirmLabel="Delete" destructive onCancel={…} onConfirm={…} />`
  */
-export function ConfirmDialog({ visible, ...card }: DialogCardProps & { visible: boolean }) {
+export function ConfirmDialog({ visible, onDismiss, ...card }: DialogCardProps & { visible: boolean; onDismiss?: () => void }) {
   const { colors } = useTheme();
+  const dismiss = card.busy ? undefined : (onDismiss ?? card.onCancel);
   return (
-    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={card.busy ? undefined : card.onCancel}>
-      <DialogLayer scrim={colors.scrim} onCancel={card.busy ? undefined : card.onCancel}>
+    <Modal visible={visible} transparent animationType="fade" statusBarTranslucent navigationBarTranslucent onRequestClose={dismiss}>
+      <DialogLayer scrim={colors.scrim} onCancel={dismiss}>
         <DialogCard {...card} />
       </DialogLayer>
     </Modal>

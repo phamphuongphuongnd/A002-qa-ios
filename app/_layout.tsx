@@ -6,16 +6,23 @@ import '@/i18n';
 import { t } from '@/i18n';
 /* eslint-enable import/no-duplicates */
 
-import { Stack, type ErrorBoundaryProps } from 'expo-router';
+import { type ErrorBoundaryProps } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, Text, useColorScheme, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { ensureMigrated } from '@/db';
+import { RootStack } from '@/features/browse/RootStack';
 import { perfMark } from '@/perf/marks';
-import { FALLBACK_MS, firstScreenSettled } from '@/services/startupGate';
+import { runStartupHousekeeping, runStartupRecovery } from '@/services/app';
+import { afterFirstScreen, FALLBACK_MS, firstScreenSettled } from '@/services/startupGate';
+import { keepSplash } from '@/theme';
+import { AppRoot } from '@/ui';
 import { clearCrash, CrashScreen, installCrashHandler, useCrashed } from '@/ui/Crash';
+
+// The native splash stays until fonts + database are ready (AppRoot hides it).
+keepSplash();
 
 perfMark('layoutModule');
 
@@ -27,10 +34,8 @@ export const unstable_settings = { anchor: '(tabs)' };
 
 /**
  * Root: database migrations before the first screen (failure → the database error screen), crash screen, gesture +
- * safe-area roots, the stack. Plug-in points, merged by the coordinator (keep this file small):
- * - 2C: schema + migrations (ensureMigrated is already awaited here); onboarding gate (first open → S-01) once
- *   `settings` exists.
- * - 3A: theme provider, navigator colours, system bars, splash, fonts, toast host; screen presentation from the mockup.
+ * safe-area roots, theme root (AppRoot: theme, system bars, fonts, splash, toast host — 3A kit), the stack with the
+ * first-open gate (S-01), startup housekeeping after the first screen (2C).
  */
 export default function RootLayout() {
   const [dbState, setDbState] = useState<'opening' | 'ready' | 'failed'>('opening');
@@ -42,7 +47,15 @@ export default function RootLayout() {
   useEffect(() => {
     perfMark('migrateStart');
     ensureMigrated().then(
-      () => (perfMark('migrated'), setDbState('ready')),
+      async () => {
+        perfMark('migrated');
+        // A restore killed half-way is finished or rolled back before any screen reads the data (2C); one listing of
+        // the document folder when there is nothing to recover. Its own failure must not keep the app shut:
+        // housekeeping retries it later.
+        await runStartupRecovery().catch(() => {});
+        perfMark('recovered');
+        setDbState('ready');
+      },
       () => setDbState('failed'),
     );
   }, [attempt]);
@@ -52,15 +65,20 @@ export default function RootLayout() {
   useEffect(() => {
     if (!ready) return;
     const id = setTimeout(firstScreenSettled, FALLBACK_MS);
-    return () => clearTimeout(id);
+    // Not delayed further (e.g. an idle callback): the trace-cache clean-up must run before a recording can start.
+    const cancel = afterFirstScreen(() => void runStartupHousekeeping());
+    return () => {
+      clearTimeout(id);
+      cancel();
+    };
   }, [ready]);
 
-  if (dbState === 'opening') return null;
   perfMark('rootRender');
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
+        <AppRoot ready={dbState !== 'opening'}>
         {crashed ? (
           <CrashScreen
             onReload={() => {
@@ -78,35 +96,9 @@ export default function RootLayout() {
         ) : (
           <RootStack key={mount} />
         )}
+        </AppRoot>
       </SafeAreaProvider>
     </GestureHandlerRootView>
-  );
-}
-
-function RootStack() {
-  perfMark('rootStack');
-  return (
-    // Pushed screens are cards; S-03 / S-08 sheets are modals until 3A brings the mockup's sheet presentation.
-    <Stack screenOptions={{ presentation: 'card' }}>
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="onboarding" options={{ headerShown: false }} />
-      <Stack.Screen name="collection/[occasion]" options={{ title: t('library:s02a.title') }} />
-      <Stack.Screen name="filters" options={{ title: t('library:s03.title'), presentation: 'modal' }} />
-      <Stack.Screen name="pattern/[id]" options={{ title: t('library:s04.title') }} />
-      <Stack.Screen name="trace" options={{ headerShown: false, animation: 'fade' }} />
-      <Stack.Screen name="lightbox" options={{ headerShown: false, animation: 'fade' }} />
-      <Stack.Screen name="import" options={{ title: t('results:s07.title') }} />
-      <Stack.Screen name="save-result" options={{ title: t('trace:s08.title'), presentation: 'modal' }} />
-      <Stack.Screen name="timelapse" options={{ title: t('trace:s09.title') }} />
-      <Stack.Screen name="result/[id]" options={{ title: t('results:s12.title') }} />
-      <Stack.Screen name="settings/backup" options={{ title: t('settings:s14.title') }} />
-      <Stack.Screen name="settings/how-to-trace" options={{ title: t('library:s15.title') }} />
-      <Stack.Screen name="settings/safety" options={{ title: t('library:s16.title') }} />
-      <Stack.Screen name="settings/credits" options={{ title: t('settings:s17.title') }} />
-      <Stack.Screen name="settings/about" options={{ title: t('settings:s18.title') }} />
-      <Stack.Screen name="settings/delete-all" options={{ title: t('settings:s19.title') }} />
-      <Stack.Screen name="dev/index" options={{ title: 'Routes (dev)' }} />
-    </Stack>
   );
 }
 

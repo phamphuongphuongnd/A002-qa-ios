@@ -1,6 +1,6 @@
 /**
  * Timelapse numbers (product.md §3.8), pure: one frame every 0.5 / 1 / 2 s of drawing, an MP4 at 30 fps, at most 60
- * minutes of recording, ≥ 300 MB free to start. The recording clock counts real drawing time — pauses (button, app in
+ * minutes of recording, ≥ 300 MB free to start, stopped below 150 MB. The recording clock counts real drawing time — pauses (button, app in
  * the background) don't count. The capture / encode itself is lane 2D's (modules/henna-timelapse).
  */
 
@@ -10,6 +10,13 @@ export const DEFAULT_INTERVAL_MS: TimelapseInterval = 1000;
 export const TIMELAPSE_FPS = 30;
 export const MAX_RECORDING_MS = 60 * 60 * 1000;
 export const MIN_FREE_BYTES = 300 * 1024 * 1024;
+/**
+ * Below this a recording stops by itself (A003 B-23). Enough to close the video and to save it: My henna takes a copy (an
+ * hour at 1 s ≈ 50 MB, at 0.5 s ≈ 100 MB), and to encode it again if the live encoding failed.
+ */
+export const STOP_FREE_BYTES = 150 * 1024 * 1024;
+/** Free space is looked at every so many frames: at 1 s a fast download (10 MB/s) takes ~100 MB in between, less than the reserve. */
+export const FREE_CHECK_FRAMES = 10;
 /** Long edge of the video (px). */
 export const VIDEO_LONG_EDGE = 1280;
 
@@ -18,6 +25,7 @@ export const normalizeInterval = (ms: unknown): TimelapseInterval =>
 
 /** "Not enough storage" is shown and recording does not start below 300 MB free. */
 export const canStartRecording = (freeBytes: number) => freeBytes >= MIN_FREE_BYTES;
+export const mustStopRecording = (freeBytes: number) => freeBytes < STOP_FREE_BYTES;
 
 /** Frames taken after `recordedMs` of drawing (the first one at the first full interval). */
 export function framesFor(recordedMs: number, intervalMs: number): number {

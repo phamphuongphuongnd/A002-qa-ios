@@ -1,6 +1,13 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Stack } from 'expo-router';
 
-/** S-17 Design credits & licences (product.md §5). */
-export default function CreditsScreen() {
-  return <Placeholder id="S-17" name="Design credits & licences" />;
+import { CreditsScreen } from '@/features/settings/CreditsScreen';
+
+/** S-17 Design credits & licences (product.md §5) — mockup app bar, no native header. */
+export default function Route() {
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <CreditsScreen />
+    </>
+  );
 }

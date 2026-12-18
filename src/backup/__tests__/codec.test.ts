@@ -1,18 +1,17 @@
 /**
  * perf2 (from A010): the backup file's byte work through the codec (native modules/hennatrace-crypto on the phone) —
- * known answers, the zip both ways with fflate. Whole-file round trips: service.test.ts.
+ * known answers. Whole-file round trips: service.test.ts / stream.test.ts.
  */
 import { createCipheriv, createHash } from 'node:crypto';
 import { crc32 as zlibCrc32, deflateRawSync } from 'node:zlib';
 
 import { gcm } from '@noble/ciphers/aes.js';
 import { hexToBytes } from '@noble/hashes/utils.js';
-import { inflateSync, strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { inflateSync, strFromU8 } from 'fflate';
 
 import { SELF_CHECK, crc32, jsCodec, makeCodec, nativeCodecMatches, resetCodec, type NativeCodec } from '../codec';
 import { bytes } from '../testing/fakes';
 import { nodeNativeCodec } from '../testing/nodeCodec';
-import { entryBytes, entryText, readZip, writeZip } from '../zip';
 
 afterEach(() => resetCodec());
 
@@ -64,44 +63,5 @@ describe('self-check answers', () => {
     fail = true;
     const packed = await c.deflateText('héllo', 6);
     expect(await c.inflateText(packed.data, packed.size)).toBe('héllo');
-  });
-});
-
-describe('zip', () => {
-  const entries = [
-    { name: 'data.json', text: '{"jobs":[]}'.repeat(50), level: 6 },
-    { name: 'files/results/r-1.jpg', bytes: bytes('JPEG stored'), level: 0 },
-    { name: 'files/results/notes.txt', bytes: bytes('deflated '.repeat(30)), level: 6 },
-    { name: 'files/results/Café-№1.pdf', bytes: bytes('%PDF utf-8 name'), level: 0 },
-    { name: 'empty.json', text: '', level: 6 },
-  ];
-
-  it.each([
-    ['JS', jsCodec],
-    ['native', makeCodec(nodeNativeCodec)],
-  ])('what it writes (%s codec) is read by fflate, as older app versions do', async (_, c) => {
-    const zip = await writeZip(entries, c);
-    const out = unzipSync(zip);
-    expect(Object.keys(out)).toEqual(entries.map((e) => e.name));
-    for (const e of entries) expect(Buffer.from(out[e.name]!).toString()).toBe(e.text ?? Buffer.from(e.bytes!).toString());
-  });
-
-  it('reads what fflate wrote (files made by older app versions), stored and deflated', async () => {
-    const zip = zipSync({
-      'data.json': [strToU8('{"a":"é"}'.repeat(40)), { level: 6 }],
-      'files/results/X.pdf': [strToU8('%PDF'), { level: 0 }],
-      'files/results/Café.pdf': [strToU8('%PDF 2'), { level: 0 }],
-    });
-    for (const c of [jsCodec, makeCodec(nodeNativeCodec)]) {
-      const read = readZip(zip);
-      expect([...read.keys()]).toEqual(['data.json', 'files/results/X.pdf', 'files/results/Café.pdf']);
-      expect(await entryText(read.get('data.json')!, c)).toBe('{"a":"é"}'.repeat(40));
-      expect(Buffer.from(await entryBytes(read.get('files/results/X.pdf')!, c)).toString()).toBe('%PDF');
-    }
-  });
-
-  it('refuses what is not a zip', () => {
-    expect(() => readZip(bytes('not a zip at all, just text'))).toThrow();
-    expect(() => readZip(new Uint8Array(0))).toThrow();
   });
 });

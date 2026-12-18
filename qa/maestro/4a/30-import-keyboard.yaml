@@ -1,0 +1,54 @@
+appId: com.mandaglobalvn.hennatrace
+name: 4a-30-import-keyboard
+---
+# A002 (A003 B5): S-07 step 3 — the Save button is reachable with the keyboard open (A003 S-14: Save was behind it).
+# The button is tapped WITHOUT closing the keyboard; the design must then be in My designs under that name.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://import
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "choose-photos"
+    timeout: 30000
+- tapOn:
+    id: "choose-photos"
+- extendedWaitUntil:
+    visible: "Photo, .*"
+    timeout: 90000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    point: "16%,25%"
+- extendedWaitUntil:
+    visible:
+      id: "next"
+    timeout: 90000
+- tapOn:
+    id: "next"
+- extendedWaitUntil:
+    visible:
+      id: "design-name"
+    timeout: 150000
+- waitForAnimationToEnd:
+    timeout: 8000
+- tapOn:
+    id: "design-name"
+- eraseText
+- inputText: "Keys"
+- waitForAnimationToEnd:
+    timeout: 3000
+- takeScreenshot: 30-keyboard-open
+- tapOn:
+    id: "save"
+- extendedWaitUntil:
+    visible: ".*Keys.*"
+    timeout: 30000
+- takeScreenshot: 30-saved

@@ -47,6 +47,16 @@ export function renameUserDesign(db: AppDb, id: number, name: string): void {
   rawRun(db, 'update "user_designs" set "name" = ? where "id" = ?', [name, id]);
 }
 
+/**
+ * Points a design at its new file only if it still points at `from` (deleted / restored over meanwhile → false).
+ * Check and write in one synchronous call: nothing else can run between them.
+ */
+export function replaceUserDesignFile(db: AppDb, id: number, from: string, to: string): boolean {
+  if (rawValue<number>(db, 'select count(*) from "user_designs" where "id" = ? and "file_path" = ?', [id, from]) !== 1) return false;
+  rawRun(db, 'update "user_designs" set "file_path" = ? where "id" = ?', [to, id]);
+  return true;
+}
+
 /** Deletes the row, its remembered overlays, and points its results at "Deleted design" (they keep their photo). */
 export function deleteUserDesignRow(db: AppDb, id: number): void {
   const ref = `user:${id}`;

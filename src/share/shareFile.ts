@@ -3,12 +3,17 @@
  * iPad (iOS QA B3): expo-sharing leaves the share popover unanchored when it is opened from a formSheet route
  * (compact width inside a regular window) and UIKit aborts the app, so iPad goes through modules/ios-files `share`,
  * which always anchors it. iPhone, Android and a build without that function keep expo-sharing as before.
+ * iOS file names (A003): a declared type makes expo-sharing add that type's own extension when the file has another one, so
+ * a picture was offered as "….jpg.jpeg" (image/jpeg → jpeg). Our files always have the right extension, so on iOS no type is
+ * declared. Android needs it for the intent.
  */
 import type { SharingOptions } from 'expo-sharing';
 
 export interface ShareDeps {
   /** Platform.OS === 'ios' && Platform.isPad */
   isPad: boolean;
+  /** Platform.OS === 'ios' */
+  isIos: boolean;
   /** modules/ios-files `share`, when the build has it. */
   nativeShare?: (uri: string) => Promise<void>;
   isAvailable: () => Promise<boolean>;
@@ -22,6 +27,6 @@ export async function shareFileWith(deps: ShareDeps, uri: string, options: Shari
     return true;
   }
   if (!(await deps.isAvailable())) return false;
-  await deps.expoShare(uri, options);
+  await deps.expoShare(uri, deps.isIos ? { ...options, mimeType: undefined, UTI: undefined } : options);
   return true;
 }

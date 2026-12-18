@@ -1,6 +1,13 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Tabs } from 'expo-router';
 
-/** S-13 Settings (product.md §5). */
-export default function SettingsScreen() {
-  return <Placeholder id="S-13" name="Settings" />;
+import { SettingsScreen } from '@/features/settings/SettingsScreen';
+
+/** S-13 Settings (product.md §5) — the mockup draws its own big title, no tab header. */
+export default function SettingsRoute() {
+  return (
+    <>
+      <Tabs.Screen options={{ headerShown: false }} />
+      <SettingsScreen />
+    </>
+  );
 }

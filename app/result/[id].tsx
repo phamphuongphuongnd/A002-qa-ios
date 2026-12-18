@@ -1,6 +1,15 @@
-import { Placeholder } from '@/navigation/Placeholder';
+import { Stack, useLocalSearchParams } from 'expo-router';
 
-/** S-12 Result detail (product.md §5). */
-export default function ResultDetailScreen() {
-  return <Placeholder id="S-12" name="Result detail" />;
+import { ResultDetailScreen } from '@/features/results/ResultDetailScreen';
+import { parseId } from '@/routes';
+
+/** S-12 Result detail (product.md §5) — mockup app bar (edit + share), no native header. */
+export default function ResultDetailRoute() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  return (
+    <>
+      <Stack.Screen options={{ headerShown: false }} />
+      <ResultDetailScreen id={parseId(id)} />
+    </>
+  );
 }

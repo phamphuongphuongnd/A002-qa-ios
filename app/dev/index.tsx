@@ -25,6 +25,7 @@ const ENTRIES: [string, Href][] = [
   ['S-17 Design credits & licences', routes.credits()],
   ['S-18 Privacy & about', routes.about()],
   ['S-19 Delete all data', routes.deleteAll()],
+  ['2D camera bench', '/dev/camera'],
 ];
 
 export default function DevRoutesScreen() {

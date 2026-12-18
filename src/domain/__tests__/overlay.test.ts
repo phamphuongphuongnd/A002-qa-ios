@@ -64,6 +64,18 @@ describe('§3.4 rules', () => {
     expect(displaySize(view, { width: 300, height: 400 }, 2).width).toBe(576);
   });
 
+  it('B4-41 landscape: at scale 1 the design fits in 80 % of the view height too (never taller than the view)', () => {
+    const land = { width: 1280, height: 800 };
+    const square = { width: 500, height: 500 };
+    expect(displaySize(land, square, 1)).toEqual({ width: 640, height: 640 }); // 80 % of 800, not 80 % of 1280
+    const tall = { width: 300, height: 600 };
+    expect(displaySize(land, tall, 1).height).toBeCloseTo(640);
+    // portrait phone, usual designs: still 80 % of the width
+    expect(displaySize({ width: 360, height: 640 }, square, 1)).toEqual({ width: 288, height: 288 });
+    // degenerate sizes fall back to the width rule
+    expect(displaySize({ width: 360, height: 0 }, square, 1).width).toBeCloseTo(288);
+  });
+
   it('drag moves the centre, kept inside the view', () => {
     const t = fitTransform(view);
     expect(applyGesture(t, { translationX: 20, translationY: -30 }, view)).toMatchObject({ x: 200, y: 290 });

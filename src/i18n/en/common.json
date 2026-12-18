@@ -1,5 +1,4 @@
 {
-  "appName": "Henna Trace",
   "tabs": {
     "library": "Library",
     "favorites": "Favorites",
@@ -9,11 +8,7 @@
   "actions": {
     "save": "Save",
     "cancel": "Cancel",
-    "delete": "Delete",
-    "done": "Done",
     "retry": "Try again",
-    "share": "Share",
-    "back": "Back",
     "ok": "OK"
   },
   "crash": {

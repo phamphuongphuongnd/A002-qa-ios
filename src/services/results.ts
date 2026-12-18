@@ -11,7 +11,7 @@ export interface SaveResultInput extends ResultDraft {
   kind: ResultKind;
   /** The captured photo / finished MP4, outside the app's folders (temporary until saved). */
   fileUri: string;
-  /** A ready thumbnail (video: a frame from the encoder — TODO(merge 2D)); photos get one made here when missing. */
+  /** A ready thumbnail; when missing one is made here (photo: downsampled; video: its last frame). */
   thumbUri?: string | null;
   durationMs?: number | null;
   designRef: StoredDesignRef | null;
@@ -21,7 +21,11 @@ export interface SaveResultInput extends ResultDraft {
 
 export type SaveResultOutcome = { ok: true; id: number } | { ok: false; errors: ResultFieldError[] };
 
-/** "Save": file + thumb into results/, then the row. Toast "Saved to My henna" is the screen's. */
+/**
+ * "Save": file + thumb copied into results/ (each awaited), then the row — never a row pointing at a file still being
+ * written. Any failure removes the copies and writes no row; the captured file itself is deleted only after the row is in,
+ * so "Save" can be tried again (A003 B-08). Toast "Saved to My henna" is the screen's.
+ */
 export async function saveResult(deps: AppDeps, input: SaveResultInput): Promise<SaveResultOutcome> {
   const at = deps.clock.now();
   const errors = validateResult(input, localDate(at));
@@ -29,13 +33,20 @@ export async function saveResult(deps: AppDeps, input: SaveResultInput): Promise
   const d = cleanDraft(input);
   const path = resultPath(at, deps.token(), input.kind);
   const thumb = thumbPathFor(path);
-  deps.files.importFile(input.fileUri, path);
   let thumbPath: string | null = null;
+  const originals: (() => void)[] = [];
   try {
+    originals.push(await deps.files.importFile(input.fileUri, path));
     if (input.thumbUri) {
-      deps.files.importFile(input.thumbUri, thumb);
+      originals.push(await deps.files.importFile(input.thumbUri, thumb));
       thumbPath = thumb;
     } else if (input.kind === 'photo' && (await deps.images.makeThumb(path, thumb, THUMB_EDGE).catch(() => false))) {
+      thumbPath = thumb;
+    } else if (
+      input.kind === 'video' &&
+      deps.images.makeVideoThumb &&
+      (await deps.images.makeVideoThumb(path, thumb, THUMB_EDGE, Math.max(0, input.durationMs ?? 0)).catch(() => false))
+    ) {
       thumbPath = thumb;
     }
     const iso = at.toISOString();
@@ -54,6 +65,7 @@ export async function saveResult(deps: AppDeps, input: SaveResultInput): Promise
       createdAt: iso,
       updatedAt: iso,
     });
+    originals.forEach((drop) => drop());
     return { ok: true, id };
   } catch (e) {
     deps.files.deleteFile(path);
@@ -65,7 +77,11 @@ export async function saveResult(deps: AppDeps, input: SaveResultInput): Promise
 /** S-12 "Edit". */
 export function updateResult(deps: Pick<AppDeps, 'db' | 'clock'>, id: number, draft: ResultDraft): SaveResultOutcome {
   const now = deps.clock.now();
-  const errors = validateResult(draft, localDate(now));
+  // The phone's clock was set back after the save (or a backup from another time zone): the stored day may now be
+  // "tomorrow". Keeping that day is not choosing a future one — editing the note must still work.
+  const stored = getResult(deps.db, id)?.date;
+  const today = localDate(now);
+  const errors = validateResult(draft, stored && draft.date === stored && stored > today ? stored : today);
   if (errors.length) return { ok: false, errors };
   const d = cleanDraft(draft);
   updateResultRow(deps.db, id, { person: d.person, occasion: d.occasion, drawnOn: d.drawnOn, date: d.date, note: d.note, updatedAt: now.toISOString() });

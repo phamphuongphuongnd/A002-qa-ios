@@ -94,6 +94,13 @@ describe('§3.10 list: groups by month newest first, chips', () => {
 
   it('video length "0:21"', () => {
     expect(formatDuration(21_000)).toBe('0:21');
+    // A very short timelapse (a few frames): never "0:00".
+    expect(formatDuration(400)).toBe('0:01');
+    expect(formatDuration(1)).toBe('0:01');
+    // One-frame MP4: duration 0 — still a video, "0:01"; same for an unknown length.
+    expect(formatDuration(0)).toBe('0:01');
+    expect(formatDuration(-5)).toBe('0:01');
+    expect(formatDuration(Number.NaN)).toBe('0:01');
     expect(formatDuration(125_400)).toBe('2:05');
     expect(formatDuration(3_725_000)).toBe('1:02:05');
   });

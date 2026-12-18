@@ -14,7 +14,30 @@
       "requireFullScreen": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
-        "NSCameraUsageDescription": "Henna Trace uses the camera to show your design over your hand or paper while you trace it. Nothing is recorded unless you take a photo or start a timelapse."
+        "NSCameraUsageDescription": "Henna Trace uses the camera to show your design over your hand or paper while you trace it, and to take a photo of a design you want to import. Nothing is recorded unless you take a photo or start a timelapse."
+      },
+      "privacyManifests": {
+        "NSPrivacyTracking": false,
+        "NSPrivacyTrackingDomains": [],
+        "NSPrivacyCollectedDataTypes": [],
+        "NSPrivacyAccessedAPITypes": [
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryFileTimestamp",
+            "NSPrivacyAccessedAPITypeReasons": ["C617.1", "3B52.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryUserDefaults",
+            "NSPrivacyAccessedAPITypeReasons": ["CA92.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategorySystemBootTime",
+            "NSPrivacyAccessedAPITypeReasons": ["35F9.1"]
+          },
+          {
+            "NSPrivacyAccessedAPIType": "NSPrivacyAccessedAPICategoryDiskSpace",
+            "NSPrivacyAccessedAPITypeReasons": ["E174.1"]
+          }
+        ]
       }
     },
     "android": {
@@ -56,6 +79,15 @@
       ]
     },
     "plugins": [
+      [
+        "./plugins/withIosStorePlist",
+        {
+          "purposeStrings": {
+            "NSMicrophoneUsageDescription": "Henna Trace does not record audio. This is only declared because the camera library supports it; the app never asks for the microphone.",
+            "NSPhotoLibraryUsageDescription": "Henna Trace does not read your photo library. Photos and videos are only added to it when you tap Save to Photos, and choosing a photo to import uses the system picker."
+          }
+        }
+      ],
       "expo-router",
       "expo-sqlite",
       "expo-localization",
@@ -81,7 +113,7 @@
         "expo-image-picker",
         {
           "photosPermission": false,
-          "cameraPermission": "Henna Trace uses the camera to show your design over your hand or paper while you trace it, and to take a photo of a design you want to import.",
+          "cameraPermission": "Henna Trace uses the camera to show your design over your hand or paper while you trace it, and to take a photo of a design you want to import. Nothing is recorded unless you take a photo or start a timelapse.",
           "microphonePermission": false
         }
       ],
@@ -99,6 +131,8 @@
           }
         }
       ],
+      "./plugins/withSplashNoHandover",
+      "./plugins/withConfigChanges",
       [
         "expo-font",
         {

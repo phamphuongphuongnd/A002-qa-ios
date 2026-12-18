@@ -1,4 +1,4 @@
-import { useState, type ComponentRef, type Ref } from 'react';
+import { useState, type ComponentRef, type ReactNode, type Ref } from 'react';
 import { StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 
 import { MAX_FONT_SCALE, useTheme } from '@/theme';
@@ -15,6 +15,8 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
   leadingIcon?: IconName;
   /** "12 / 40" under a field with maxLength. */
   showCount?: boolean;
+  /** Inside the box on the right (S-14 show / hide password button). */
+  trailing?: ReactNode;
   style?: StyleProp<ViewStyle>;
   ref?: Ref<ComponentRef<typeof TextInput>>;
 }
@@ -23,7 +25,7 @@ export interface TextFieldProps extends Omit<TextInputProps, 'style'> {
  * Text field (mockup Inputs › Text field): label above, 52 dp box (paper-raised, 1 px line-strong, radius-md); focus =
  * 2 px henna border; error = danger-text border + message. Multiline grows (S-08 Note). Text scales to 200 %.
  */
-export function TextField({ label, help, error, leadingIcon, showCount, style, multiline, value, maxLength, onFocus, onBlur, ref, ...rest }: TextFieldProps) {
+export function TextField({ label, help, error, leadingIcon, showCount, trailing, style, multiline, value, maxLength, onFocus, onBlur, ref, ...rest }: TextFieldProps) {
   const { colors, radius, space, type } = useTheme();
   const [focused, setFocused] = useState(false);
   const border = error ? colors.dangerText : focused ? colors.henna : colors.lineStrong;
@@ -60,6 +62,7 @@ export function TextField({ label, help, error, leadingIcon, showCount, style, m
           }}
           style={[type.body, styles.input, { color: colors.ink }, multiline && styles.inputMulti]}
         />
+        {trailing}
       </View>
       {error ? (
         <View style={styles.msg} accessibilityLiveRegion="polite">

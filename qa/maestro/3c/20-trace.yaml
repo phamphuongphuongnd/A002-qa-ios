@@ -1,0 +1,76 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-trace-light
+---
+# S-05 on a simulator (no camera): permission, Allow, "Camera is off", Lightbox (S-06): guide, step, grid, Bold, lock.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://trace?design=catalog:palm-lotus-01&mode=hand
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s05-a-light
+- tapOn:
+    id: "perm-allow"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    text: "(Allow|OK)"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s05-b-nocamera-light
+- tapOn:
+    id: "perm-lightbox"
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 8000
+- extendedWaitUntil:  # S-05 → S-06 must really happen (no optional: a dead button must turn the lane red)
+    notVisible: "Camera is off"
+    timeout: 15000
+- takeScreenshot: s06-a-light
+- tapOn:
+    id: "intro-ok"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    id: "step-next"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    id: "lightbox-grid"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    id: "weight-bold"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 4000
+- takeScreenshot: s06-b-grid-bold-light
+- tapOn:
+    id: "lightbox-lock"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    point: "50%,40%"
+    waitToSettleTimeoutMs: 1000
+- takeScreenshot: s06-c-locked-light
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://lightbox?design=catalog:back-paisley-01
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: s06-d-paisley-light

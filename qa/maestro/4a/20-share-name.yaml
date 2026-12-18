@@ -1,0 +1,37 @@
+appId: com.mandaglobalvn.hennatrace
+name: 4a-20-share-name
+---
+# A002 B5-08 (A003): the iOS share sheet must name the file "<name>.jpg", not "<name>.jpg.jpeg" (a declared mimeType made
+# iOS add a second extension). S-12 → Share → the sheet shows the file name under its preview.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://result/6
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "share"
+    timeout: 30000
+- tapOn:
+    id: "share"
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 20-share-sheet
+- assertNotVisible: ".*\\.(jpg|jpeg)\\.(jpg|jpeg).*"
+- tapOn:
+    id: "PopoverDismissRegion"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    text: "Close"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 5000

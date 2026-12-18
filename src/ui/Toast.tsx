@@ -115,7 +115,7 @@ export function ToastHost() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let cancelled = false;
     AccessibilityInfo.announceForAccessibility(s.action ? `${s.message}. ${s.action.label}` : s.message);
-    (async () => {
+    void (async () => {
       const base = s.duration ?? (s.action ? 4000 : 2000);
       let ms = base;
       try {

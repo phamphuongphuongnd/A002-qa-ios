@@ -1,0 +1,23 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3c-setup
+---
+# Fresh install sits behind the S-01 gate: the QA-only route dev/qa3c completes onboarding (like 3D's dev/sample).
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:  # simctl openurl sometimes times out (NSPOSIX 60) on CI
+    maxRetries: 2
+    commands:
+      - openLink: hennatrace://dev/qa3c?auto=1
+- retry:  # the system "Open in “Henna Trace”?" prompt can show up late on a slow CI simulator: tap it whenever it is there
+    maxRetries: 3
+    commands:
+      - tapOn:
+          text: "Open"
+          optional: true
+          waitToSettleTimeoutMs: 1000
+      - extendedWaitUntil:
+          visible:
+            id: "qa3c-ready"
+          timeout: 25000
+- takeScreenshot: 00-setup

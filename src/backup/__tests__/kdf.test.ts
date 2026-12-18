@@ -2,7 +2,7 @@ import { pbkdf2Sync } from 'crypto';
 
 import { bytesToHex, hexToBytes, utf8ToBytes } from '@noble/hashes/utils.js';
 
-import { keyForFile, newBackupKey, open, seal } from '../format';
+import { keyForHeader, newBackupKey, readHeader, writeHeader } from '../format';
 import { SELF_CHECK_VECTORS, installPbkdf2, jsPbkdf2, makePbkdf2, resetPbkdf2, type NativePbkdf2 } from '../kdf';
 import { testRng } from '../testing/fakes';
 
@@ -97,20 +97,18 @@ describe('B-101 native or JS', () => {
 });
 
 describe('B-101 backup files across the two PBKDF2s (format unchanged)', () => {
-  it('a file made with the JS PBKDF2 (old builds) opens with the native one, and the other way round', async () => {
-    const plain = new Uint8Array([1, 2, 3, 4, 5]);
-
+  it('a header made with the JS PBKDF2 (old builds) opens with the native one, and the other way round', async () => {
     resetPbkdf2();
     const jsKey = await newBackupKey('pässwörd 12', testRng, 2000);
-    const oldFile = seal(plain, jsKey, testRng);
+    const oldHeader = readHeader(writeHeader(jsKey, testRng));
 
     installPbkdf2(makePbkdf2(nodeNative()));
-    expect(Array.from(open(oldFile, await keyForFile(oldFile, 'pässwörd 12')))).toEqual([1, 2, 3, 4, 5]);
+    expect(bytesToHex((await keyForHeader(oldHeader, 'pässwörd 12')).key)).toBe(bytesToHex(jsKey.key));
     const nativeKey = await newBackupKey('pässwörd 12', testRng, 2000);
-    const newFile = seal(plain, nativeKey, testRng);
+    const newHeader = readHeader(writeHeader(nativeKey, testRng));
 
     resetPbkdf2();
-    expect(Array.from(open(newFile, await keyForFile(newFile, 'pässwörd 12')))).toEqual([1, 2, 3, 4, 5]);
-    await expect(keyForFile(newFile, 'passwörd 12')).rejects.toMatchObject({ code: 'wrong_password' });
+    expect(bytesToHex((await keyForHeader(newHeader, 'pässwörd 12')).key)).toBe(bytesToHex(nativeKey.key));
+    await expect(keyForHeader(newHeader, 'passwörd 12')).rejects.toMatchObject({ code: 'wrong_password' });
   });
 });

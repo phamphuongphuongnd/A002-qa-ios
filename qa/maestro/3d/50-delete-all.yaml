@@ -1,0 +1,35 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-delete-all
+---
+# TC-157 (part): S-19 Delete all data — type DELETE → "Delete everything" → back to onboarding. LAST flow of the lane
+# (it empties the app). The system pickers (Files restore) are not reachable on the simulator.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      - openLink:
+          link: hennatrace://settings/delete-all
+          optional: true
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "delete-confirm"
+    timeout: 30000
+- takeScreenshot: g1-s19
+- tapOn:
+    id: "delete-confirm"
+    waitToSettleTimeoutMs: 1000
+- inputText: "DELETE"
+- hideKeyboard
+- tapOn:
+    id: "delete-everything"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "Trace henna like a pro"
+    timeout: 30000
+- takeScreenshot: g2-onboarding-after-delete

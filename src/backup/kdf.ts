@@ -9,6 +9,8 @@ import { pbkdf2Async } from '@noble/hashes/pbkdf2.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 
+import type { EngineStatus } from './codec';
+
 export interface NativePbkdf2 {
   pbkdf2Sha256(passwordHex: string, saltHex: string, iterations: number, keyLength: number): Promise<string>;
 }
@@ -47,15 +49,18 @@ export const SELF_CHECK_VECTORS: readonly { password: string; salt: string; iter
   },
 ];
 
-async function nativeMatches(native: NativePbkdf2): Promise<boolean> {
+/** null when the native PBKDF2 gives every known answer, else which vector failed (or what it threw). */
+async function nativeProblem(native: NativePbkdf2): Promise<string | null> {
+  let i = 0;
   try {
-    for (const v of SELF_CHECK_VECTORS) {
+    for (; i < SELF_CHECK_VECTORS.length; i++) {
+      const v = SELF_CHECK_VECTORS[i]!;
       const got = await native.pbkdf2Sha256(v.password, v.salt, v.iterations, v.keyLength);
-      if (typeof got !== 'string' || got.toLowerCase() !== v.key) return false;
+      if (typeof got !== 'string' || got.toLowerCase() !== v.key) return `vector ${i}`;
     }
-    return true;
-  } catch {
-    return false;
+    return null;
+  } catch (e) {
+    return `throw:vector ${i}: ${e instanceof Error ? e.message : String(e)}`;
   }
 }
 
@@ -63,9 +68,14 @@ async function nativeMatches(native: NativePbkdf2): Promise<boolean> {
  * The PBKDF2 to use: native once it passed the self-check (run once, on first use), else JS. A native call that
  * fails later falls back to JS for that call.
  */
-export function makePbkdf2(native: NativePbkdf2 | null | undefined): Pbkdf2 & { usesNative: () => Promise<boolean> } {
-  let checked: Promise<boolean> | null = null;
-  const usesNative = () => (checked ??= native ? nativeMatches(native) : Promise.resolve(false));
+export function makePbkdf2(native: NativePbkdf2 | null | undefined): Pbkdf2 & { usesNative: () => Promise<boolean>; status: () => Promise<EngineStatus> } {
+  let problem: Promise<string | null> | null = null;
+  const check = () => (problem ??= native ? nativeProblem(native) : Promise.resolve('no module'));
+  const usesNative = async () => (await check()) === null;
+  const status = async (): Promise<EngineStatus> => {
+    const why = await check();
+    return why === null ? { engine: 'native' } : { engine: 'js', why };
+  };
   const derive: Pbkdf2 = async (password, salt, iterations, keyLength) => {
     if (native && (await usesNative())) {
       try {
@@ -78,7 +88,7 @@ export function makePbkdf2(native: NativePbkdf2 | null | undefined): Pbkdf2 & { 
     }
     return jsPbkdf2(password, salt, iterations, keyLength);
   };
-  return Object.assign(derive, { usesNative });
+  return Object.assign(derive, { usesNative, status });
 }
 
 let current: Pbkdf2 = jsPbkdf2;
@@ -91,6 +101,12 @@ export function installPbkdf2(impl: Pbkdf2): void {
 /** Back to the JS PBKDF2 (tests). */
 export function resetPbkdf2(): void {
   current = jsPbkdf2;
+}
+
+/** The installed PBKDF2's path (runs its self-check once if it hasn't run yet). */
+export function kdfStatus(): Promise<EngineStatus> {
+  const own = (current as Partial<{ status: () => Promise<EngineStatus> }>).status;
+  return own ? own() : Promise.resolve({ engine: 'js', why: current === jsPbkdf2 ? 'not installed' : 'custom pbkdf2' });
 }
 
 export function pbkdf2Sha256(password: Uint8Array, salt: Uint8Array, iterations: number, keyLength: number): Promise<Uint8Array> {

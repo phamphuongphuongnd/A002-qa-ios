@@ -1,0 +1,52 @@
+appId: com.mandaglobalvn.hennatrace
+name: 3d-backup-folder
+---
+# S-14 Back up now → Save to a folder → the Files folder picker → Cancel → S-14 again.
+# SOFT flow (*.soft.yaml, qa/run-lane.sh): a failure is only a warning. On the CI simulator the picker has never shown
+# (runs 48488184410, 48515280981, 48692645546: "Backing up… 35%" is only the placeholder shown while the app waits for
+# Directory.pickDirectoryAsync; no Cancel / picker ever appears) — it needs a
+# real device (Files app). If it passes one day, this flow is a real ✅.
+- launchApp
+- waitForAnimationToEnd:
+    timeout: 20000
+- retry:
+    maxRetries: 2
+    commands:
+      # simctl can time out (NSPOSIX 60) although the app did open the link: tolerate it, the wait below checks the screen.
+      - openLink:
+          link: hennatrace://settings/backup
+          optional: true
+- tapOn:
+    text: "Open"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- tapOn:
+    text: "Discard"
+    optional: true
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible:
+      id: "back-up-now"
+    timeout: 30000
+- tapOn:
+    id: "back-up-now"
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 5000
+- tapOn:
+    id: "to-folder"
+    waitToSettleTimeoutMs: 1000
+- extendedWaitUntil:
+    visible: "Cancel"
+    timeout: 45000
+- takeScreenshot: b1-s14-files-picker
+- tapOn:
+    text: "Cancel"
+    waitToSettleTimeoutMs: 1000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: b2-s14-after-cancel
+- extendedWaitUntil:
+    visible:
+      id: "back-up-now"
+    timeout: 30000

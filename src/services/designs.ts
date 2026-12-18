@@ -32,14 +32,23 @@ export interface ImportDesignInput {
 
 export type SaveDesignResult = { ok: true; id: number; name: string } | { ok: false; error: DesignNameError };
 
-/** S-07 "Save" / "Save & trace": file into designs/, row with a unique name. */
-export function saveImportedDesign(deps: AppDeps, input: ImportDesignInput): SaveDesignResult {
+/**
+ * S-07 "Save" / "Save & trace": file into designs/ (awaited: the row is written only once the file is there), then
+ * the row with a unique name. A failure writes no row, leaves no copy, and keeps the picture given (A003 B-08).
+ */
+export async function saveImportedDesign(deps: AppDeps, input: ImportDesignInput): Promise<SaveDesignResult> {
   const error = validateDesignName(input.name);
   if (error) return { ok: false, error };
   const at = deps.clock.now();
   const name = uniqueDesignName(input.name, userDesignNames(deps.db));
   const path = designPath(at, deps.token(), input.mode === 'photo' ? 'jpg' : 'png');
-  deps.files.importFile(input.imageUri, path);
+  let drop: () => void;
+  try {
+    drop = await deps.files.importFile(input.imageUri, path);
+  } catch (e) {
+    deps.files.deleteFile(path);
+    throw e;
+  }
   try {
     const id = insertUserDesign(deps.db, {
       name,
@@ -51,6 +60,7 @@ export function saveImportedDesign(deps: AppDeps, input: ImportDesignInput): Sav
       inverted: input.inverted,
       createdAt: at.toISOString(),
     });
+    drop();
     return { ok: true, id, name };
   } catch (e) {
     deps.files.deleteFile(path);

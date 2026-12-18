@@ -8,10 +8,12 @@ const app = join(__dirname, '..', '..', 'app');
 /** expo-router file for a path: tabs live in app/(tabs), dynamic segments are [param] files. */
 function routeFile(href: string): string | null {
   const path = href.split('?')[0]!.replace(/^\//, '');
-  if (path === '') return join(app, '(tabs)', 'index.tsx');
+  if (path === '') return join(app, '(tabs)', '(library)', 'index.tsx');
   const parts = path.split('/');
   const candidates = [
     join(app, '(tabs)', `${path}.tsx`),
+    // S-02a lives in the Library tab's stack (tab bar stays).
+    ...(parts.length > 1 ? [join(app, '(tabs)', '(library)', ...parts.slice(0, -1))] : []),
     join(app, `${path}.tsx`),
     join(app, path, 'index.tsx'),
     // last segment dynamic: app/<dir>/[x].tsx

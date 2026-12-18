@@ -1,6 +1,6 @@
 /** @jest-environment node */
 import { listUserDesigns, getUserDesign, listFavoriteIds } from '@/db/repos/designs';
-import { getResult, getTraceState, listResults, listResultsForDesign } from '@/db/repos/results';
+import { getResult, getTraceState, listResults, listResultsForDesign, upsertTraceState } from '@/db/repos/results';
 import { getSettings } from '@/db/repos/settings';
 import { rawRows } from '@/db/raw';
 import { TABLE_NAMES } from '@/db/repos/data';
@@ -15,8 +15,8 @@ import { openOverlay, saveOverlay, withDrawingHand } from '../trace';
 
 const view = { width: 360, height: 640 };
 
-function importDesign(deps: ReturnType<typeof makeTestDeps>, name = 'My design 1') {
-  const r = saveImportedDesign(deps, { imageUri: deps.files.temp(`lines-${name}.png`), width: 800, height: 1000, mode: 'lines', detail: 5, inverted: false, name });
+async function importDesign(deps: ReturnType<typeof makeTestDeps>, name = 'My design 1') {
+  const r = await saveImportedDesign(deps, { imageUri: deps.files.temp(`lines-${name}.png`), width: 800, height: 1000, mode: 'lines', detail: 5, inverted: false, name });
   if (!r.ok) throw new Error(r.error);
   return r;
 }
@@ -32,10 +32,10 @@ describe('favorites', () => {
 });
 
 describe('§3.9 imported designs', () => {
-  it('save moves the file into designs/ and names it "My design N"', () => {
+  it('save moves the file into designs/ and names it "My design N"', async () => {
     const deps = makeTestDeps();
     expect(defaultDesignName(deps)).toBe('My design 1');
-    const r = importDesign(deps);
+    const r = await importDesign(deps);
     const row = getUserDesign(deps.db, r.id)!;
     expect(row).toMatchObject({ name: 'My design 1', mode: 'lines', width: 800, height: 1000, detail: 5, inverted: false });
     expect(row.filePath).toMatch(/^designs\/d-20261208-100000-t1\.png$/);
@@ -44,13 +44,13 @@ describe('§3.9 imported designs', () => {
     expect(defaultDesignName(deps)).toBe('My design 2');
   });
 
-  it('same name → " (2)"; empty / 41 chars refused; rename keeps unique', () => {
+  it('same name → " (2)"; empty / 41 chars refused; rename keeps unique', async () => {
     const deps = makeTestDeps();
-    importDesign(deps, 'Lotus');
-    expect(importDesign(deps, 'lotus').name).toBe('lotus (2)');
-    expect(saveImportedDesign(deps, { imageUri: deps.files.temp('x.png'), width: 1, height: 1, mode: 'photo', detail: 99, inverted: true, name: ' ' })).toEqual({ ok: false, error: 'empty' });
-    expect(saveImportedDesign(deps, { imageUri: deps.files.temp('y.png'), width: 1, height: 1, mode: 'photo', detail: 5, inverted: true, name: 'x'.repeat(41) })).toEqual({ ok: false, error: 'too_long' });
-    const third = importDesign(deps, 'Rose');
+    await importDesign(deps, 'Lotus');
+    expect((await importDesign(deps, 'lotus')).name).toBe('lotus (2)');
+    expect(await saveImportedDesign(deps, { imageUri: deps.files.temp('x.png'), width: 1, height: 1, mode: 'photo', detail: 99, inverted: true, name: ' ' })).toEqual({ ok: false, error: 'empty' });
+    expect(await saveImportedDesign(deps, { imageUri: deps.files.temp('y.png'), width: 1, height: 1, mode: 'photo', detail: 5, inverted: true, name: 'x'.repeat(41) })).toEqual({ ok: false, error: 'too_long' });
+    const third = await importDesign(deps, 'Rose');
     expect(renameDesign(deps, third.id, 'LOTUS')).toEqual({ ok: true, id: third.id, name: 'LOTUS (3)' });
     expect(renameDesign(deps, third.id, 'LOTUS (3)')).toEqual({ ok: true, id: third.id, name: 'LOTUS (3)' }); // unchanged
     expect(listUserDesigns(deps.db)).toHaveLength(3);
@@ -58,9 +58,9 @@ describe('§3.9 imported designs', () => {
 
   it('deleting a design used by a result: result keeps its photo and reads "Deleted design"; id never reused', async () => {
     const deps = makeTestDeps();
-    const d = importDesign(deps);
+    const d = await importDesign(deps);
     const ref = `user:${d.id}` as const;
-    saveOverlay(deps, ref, 'paper', openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state);
+    saveOverlay(deps, ref, 'paper', openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state, view);
     const saved = await saveResult(deps, { kind: 'photo', fileUri: deps.files.temp('p.jpg'), designRef: ref, person: '', occasion: null, drawnOn: 'paper', date: '2026-12-08', note: '' });
     if (!saved.ok) throw new Error('save');
     const file = getUserDesign(deps.db, d.id)!.filePath;
@@ -70,7 +70,7 @@ describe('§3.9 imported designs', () => {
     expect(getResult(deps.db, saved.id)!.designRef).toBe('deleted');
     expect(deps.files.exists(getResult(deps.db, saved.id)!.filePath)).toBe(true);
     expect(getTraceState(deps.db, ref, 'paper')).toBeNull();
-    expect(importDesign(deps, 'Next').id).toBe(d.id + 1);
+    expect((await importDesign(deps, 'Next')).id).toBe(d.id + 1);
   });
 });
 
@@ -139,13 +139,34 @@ describe('§3.4 remembered overlay per design + mode', () => {
     expect(first.remembered).toBe(false);
     expect(first.state).toMatchObject({ opacity: 55, lineColor: 'white', flipH: true, scale: 1, x: 180, y: 320 });
     const moved = { ...first.state, x: 150, scale: 2.5, rotation: 90, opacity: 70, lineColor: 'henna' as const, stepIndex: 2 };
-    saveOverlay(deps, ref, 'hand', moved);
+    saveOverlay(deps, ref, 'hand', moved, view);
     expect(openOverlay(deps, { designRef: ref, mode: 'hand', view, stepCount: 3 })).toEqual({ state: moved, remembered: true });
     expect(openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 3 }).state).toMatchObject({ opacity: 75, lineColor: 'black', flipH: false });
-    // Fewer steps / smaller screen next time: made safe.
-    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view: { width: 100, height: 100 }, stepCount: 2 }).state).toMatchObject({ x: 100, stepIndex: 1 });
+    // Fewer steps next time: made safe.
+    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view, stepCount: 2 }).state).toMatchObject({ stepIndex: 1 });
     expect(withDrawingHand(moved, 'hand', 'right').flipH).toBe(false);
     expect(withDrawingHand(moved, 'paper', 'left')).toBe(moved);
+  });
+
+  it('the centre is stored as a fraction of the view: another screen size keeps the same place (not dp)', () => {
+    const deps = makeTestDeps();
+    const ref = 'catalog:palm-lotus-01' as const;
+    const state = { ...openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state, x: 90, y: 480 }; // ¼ across, ¾ down
+    saveOverlay(deps, ref, 'paper', state, view);
+    expect(getTraceState(deps.db, ref, 'paper')).toMatchObject({ x: 0.25, y: 0.75 });
+    expect(openOverlay(deps, { designRef: ref, mode: 'paper', view, stepCount: 1 }).state).toMatchObject({ x: 90, y: 480 });
+    // a tablet / split-screen / smaller phone: same relative place, scale (relative to the view's width) unchanged
+    expect(openOverlay(deps, { designRef: ref, mode: 'paper', view: { width: 800, height: 1280 }, stepCount: 1 }).state).toMatchObject({ x: 200, y: 960, scale: 1 });
+    expect(openOverlay(deps, { designRef: ref, mode: 'paper', view: { width: 320, height: 568 }, stepCount: 1 }).state).toMatchObject({ x: 80, y: 426 });
+  });
+
+  it('rows saved before (dp) still open where they were, kept inside a smaller view', () => {
+    const deps = makeTestDeps();
+    const ref = 'catalog:palm-lotus-01' as const;
+    // as the old saveOverlay wrote it: dp
+    upsertTraceState(deps.db, { designRef: ref, mode: 'hand', x: 150, y: 300, scale: 1.5, rotation: 0, flipH: false, opacity: 55, lineColor: 'white', stepIndex: 0, showAll: false, showGrid: false, strokeWidth: 'normal', updatedAt: '2026-12-01T00:00:00.000Z' });
+    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view, stepCount: 1 }).state).toMatchObject({ x: 150, y: 300, scale: 1.5 });
+    expect(openOverlay(deps, { designRef: ref, mode: 'hand', view: { width: 100, height: 100 }, stepCount: 1 }).state).toMatchObject({ x: 100, y: 100 });
   });
 });
 
@@ -180,7 +201,7 @@ describe('settings, onboarding gate, tips', () => {
 });
 
 describe('housekeeping', () => {
-  it('app start removes orphan timelapse frames (not an active session) and files no row points at', async () => {
+  it('app start removes files no row points at and leaves a recording the app was closed on (A003 B-10 / B-25)', async () => {
     const deps = makeTestDeps();
     const r = await saveResult(deps, { kind: 'photo', fileUri: deps.files.temp('a.jpg'), designRef: null, person: '', occasion: null, drawnOn: null, date: '2026-12-08', note: '' });
     if (!r.ok) throw new Error('save');
@@ -188,8 +209,10 @@ describe('housekeeping', () => {
     deps.files.files.set('timelapse-tmp/s1/f0002.jpg', new Uint8Array(10));
     deps.files.files.set('timelapse-tmp/live/f0001.jpg', new Uint8Array(10));
     deps.files.files.set('results/r-crashed.jpg', new Uint8Array(10));
-    expect(cleanUpOnStart(deps, ['timelapse-tmp/live'])).toEqual({ frames: 2, orphans: 1 });
-    expect([...deps.files.files.keys()].sort()).toEqual([getResult(deps.db, r.id)!.filePath, getResult(deps.db, r.id)!.thumbPath!, 'timelapse-tmp/live/f0001.jpg'].sort());
+    expect(cleanUpOnStart(deps)).toEqual({ orphans: 1 });
+    expect([...deps.files.files.keys()].sort()).toEqual(
+      [getResult(deps.db, r.id)!.filePath, getResult(deps.db, r.id)!.thumbPath!, 'timelapse-tmp/s1/f0001.jpg', 'timelapse-tmp/s1/f0002.jpg', 'timelapse-tmp/live/f0001.jpg'].sort(),
+    );
   });
 
   it('never deletes app files when the database has no row at all', () => {
@@ -213,7 +236,7 @@ describe('housekeeping', () => {
   it('S-19 delete all: every table, every app folder → Onboarding again', async () => {
     const deps = makeTestDeps();
     completeOnboarding(deps);
-    importDesign(deps);
+    await importDesign(deps);
     toggleFavorite(deps, 'x');
     await saveResult(deps, { kind: 'photo', fileUri: deps.files.temp('a.jpg'), designRef: null, person: '', occasion: null, drawnOn: null, date: '2026-12-08', note: '' });
     deps.files.files.set('timelapse-tmp/s/f.jpg', new Uint8Array(1));

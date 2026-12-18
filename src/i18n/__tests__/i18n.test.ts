@@ -12,8 +12,8 @@ describe('i18n (English)', () => {
   it('reads the default namespace and prefixed keys', () => {
     expect(t('tabs.library')).toBe('Library');
     expect(t('common:actions.save')).toBe('Save');
-    expect(t('library:s04.title')).toBe('Design');
-    expect(t('trace:s05.title')).toBe('Trace');
+    expect(t('library:s02.title')).toBe('Henna Trace');
+    expect(t('trace:s08.title')).toBe('Save result');
     expect(t('results:s11.title')).toBe('My henna');
     expect(t('settings:s14.title')).toBe('Backup & restore');
   });

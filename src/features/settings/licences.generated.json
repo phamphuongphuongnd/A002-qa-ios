@@ -1,0 +1,252 @@
+[
+  {
+    "name": "@noble/ciphers",
+    "version": "2.4.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "@noble/hashes",
+    "version": "2.5.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "@shopify/flash-list",
+    "version": "2.3.3",
+    "licence": "MIT"
+  },
+  {
+    "name": "@shopify/react-native-skia",
+    "version": "2.14.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "drizzle-orm",
+    "version": "0.45.4",
+    "licence": "Apache-2.0"
+  },
+  {
+    "name": "expo",
+    "version": "58.0.26",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-application",
+    "version": "58.1.2",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-brightness",
+    "version": "58.0.3",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-constants",
+    "version": "58.0.16",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-crypto",
+    "version": "58.0.9",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-dev-client",
+    "version": "58.0.22",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-document-picker",
+    "version": "58.0.5",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-file-system",
+    "version": "58.0.16",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-font",
+    "version": "58.0.12",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-haptics",
+    "version": "58.0.8",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-image",
+    "version": "58.0.19",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-image-manipulator",
+    "version": "58.0.16",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-image-picker",
+    "version": "58.0.10",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-keep-awake",
+    "version": "58.0.4",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-linking",
+    "version": "58.0.17",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-localization",
+    "version": "58.0.5",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-media-library",
+    "version": "58.0.14",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-navigation-bar",
+    "version": "58.0.4",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-router",
+    "version": "58.0.34",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-sharing",
+    "version": "58.0.24",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-splash-screen",
+    "version": "58.0.15",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-sqlite",
+    "version": "58.0.18",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-status-bar",
+    "version": "58.0.5",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-system-ui",
+    "version": "58.0.7",
+    "licence": "MIT"
+  },
+  {
+    "name": "expo-video",
+    "version": "58.0.14",
+    "licence": "MIT"
+  },
+  {
+    "name": "fflate",
+    "version": "0.8.4",
+    "licence": "MIT"
+  },
+  {
+    "name": "i18next",
+    "version": "27.2.11",
+    "licence": "MIT"
+  },
+  {
+    "name": "react",
+    "version": "19.3.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-dom",
+    "version": "19.3.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-i18next",
+    "version": "18.0.3",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native",
+    "version": "0.88.1",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-gesture-handler",
+    "version": "3.3.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-nitro-image",
+    "version": "0.15.2",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-nitro-modules",
+    "version": "0.37.2",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-reanimated",
+    "version": "4.7.1",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-safe-area-context",
+    "version": "5.11.1",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-screens",
+    "version": "4.30.1",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-svg",
+    "version": "15.16.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-vision-camera",
+    "version": "5.2.5",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-vision-camera-skia",
+    "version": "5.2.5",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-vision-camera-worklets",
+    "version": "5.2.5",
+    "licence": "MIT"
+  },
+  {
+    "name": "react-native-worklets",
+    "version": "0.13.0",
+    "licence": "MIT"
+  },
+  {
+    "name": "zod",
+    "version": "4.6.7",
+    "licence": "MIT"
+  },
+  {
+    "name": "Fraunces (font)",
+    "version": "",
+    "licence": "SIL Open Font License 1.1"
+  },
+  {
+    "name": "Figtree (font)",
+    "version": "",
+    "licence": "SIL Open Font License 1.1"
+  }
+]

@@ -6,6 +6,7 @@ describe('withReleasePermissions', () => {
   it('removes network, overlay, foreground-service and push permissions from release', () => {
     for (const p of [
       'android.permission.INTERNET',
+      'android.permission.ACCESS_NETWORK_STATE',
       'android.permission.SYSTEM_ALERT_WINDOW',
       'android.permission.FOREGROUND_SERVICE',
       'com.google.android.c2dm.permission.RECEIVE',
